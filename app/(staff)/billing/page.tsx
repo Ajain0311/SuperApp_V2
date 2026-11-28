@@ -1,22 +1,13 @@
 import type { Metadata } from "next";
-import { StaffWorkspace } from "@/components/staff-workspace";
-import { requireStaff } from "@/lib/auth";
+import { redirect } from "next/navigation";
+import { getStaff, roleHome } from "@/lib/auth";
+import { BillingCounter } from "./billing-counter";
 
 export const metadata: Metadata = { title: "Billing counter" };
 
 export default async function BillingPage() {
-  await requireStaff("BILLER");
-
-  return (
-    <StaffWorkspace
-      title="Billing counter"
-      description="Review orders received from helpers and finalize each customer’s bill."
-      availability="The live queue, checkout, and printing will be available when the billing workflow is connected."
-      sections={[
-        { id: "queue", title: "Billing queue", description: "Open submitted orders from all helpers." },
-        { id: "review", title: "Review and finalize", description: "Confirm order items and bill at the current catalogue prices." },
-        { id: "invoices", title: "Invoices", description: "Open a finalized invoice for browser printing." },
-      ]}
-    />
-  );
+  const staff = await getStaff();
+  if (!staff) redirect("/login");
+  if (staff.role === "HELPER") redirect(roleHome(staff.role));
+  return <BillingCounter storeId={staff.store_id} userId={staff.id} isAdmin={staff.role === "ADMIN"} />;
 }

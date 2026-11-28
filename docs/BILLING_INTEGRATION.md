@@ -1,24 +1,27 @@
 # Phase 3 billing integration
 
-## Confirm a customer order
+Helpers create independent customer baskets at `/helper`. The workspace saves draft edits in the browser and can save them to the database. Each server order has a UUID and version. Voice preview and manual catalogue search add lines to the selected draft. Staff resolve ambiguous matches, review quantities, and submit the draft. Product quantities use the catalogue selling unit. For example, three pieces of a 250 g package means three packages. Loose quantities support up to three decimal places.
 
-1. Keep a separate basket for each customer. For voice entry, send `multipart/form-data` to `POST /api/voice/preview` with `audio`, `mode=CREATE_ORDER`, and optional `language` (`hi`, `en`, or `hinglish`, the default). Display the returned `data.transcript`, and pair each `data.extraction.items[i]` with `data.matches[i]`.
-2. Treat `selectedProductId` as a suggestion. Require explicit selection when it is null, and let staff correct every selection and quantity. Use the same-origin JSON `POST /api/operations` with `{query}` for manual lookup, optionally including `brand`, `variant`, and both `package_size` and `package_unit`. If the spoken mode conflicts with `CREATE_ORDER`, have staff correct or remove those lines before confirming. Manual lookup remains available when voice fails.
-3. Convert each confirmed line to `{product_id, quantity}`, using the matched SKU's selling unit. A quantity of three for a 250 g package sold as `pc` means three packages. Loose stock uses decimal kilograms or litres, with up to three decimal places. Confirm any unit conversion with staff and consolidate or reject duplicate SKU lines before submission. Quantities must be positive decimal strings and whole for `pc`. Keep prices and transcripts out of the mutation payload.
-4. Send the complete basket of 1–100 lines to `POST /api/operations` as `{operation:"SAVE_ORDER",key,orderId,expectedVersion,items,submit}`. Use null for both ID and version on creation. With `submit:true`, the order appears in the billing queue. Use `data.order_id`, `data.status`, and `data.version` for follow-up actions. A helper can edit their own draft and view the status after submission.
+Billers open `/billing` to claim and edit submitted orders. Supabase Realtime order events trigger a scoped refresh. The queue also refreshes on subscription, browser reconnect, focus, and a 20-second interval. The server enforces the claimant and expected version on edits and finalization. Admins can release or cancel another biller's claim within their store.
 
-## Keep the queue synchronized
+## API
 
-Read `orders` under the authenticated Supabase session. For the biller, fetch `SUBMITTED` orders by `submitted_at` and fetch the selected order's items under the same session. Subscribe to `INSERT` and `UPDATE` on `public.orders`, filtered by the active profile's `store_id`. Refresh the queue and selected details after relevant events and when the subscription connects or reconnects. Filter status in the read query so updates to `FINALIZED` also refresh the queue. Remove subscriptions when users leave the workspace. [Supabase Postgres Changes](https://supabase.com/docs/guides/realtime/postgres-changes)
+All writes use same-origin JSON `POST /api/operations` and an authenticated staff session. Send the original UUID and payload after an uncertain response.
 
-The billing migration adds `orders` when the `supabase_realtime` publication exists and lists tables explicitly. Order item and invoice visibility follows the parent order's RLS. Helpers see their own orders, billers see submitted and finalized orders in their store, and admins can see orders in their store. Billers' profile reads are limited to their own profile. Use order IDs in the queue unless a scoped staff-name lookup is added. Verify the actual publication and event delivery during integration.
+| Operation | Fields | Result |
+| --- | --- | --- |
+| `SAVE_ORDER` | `key`, `orderId`, `expectedVersion`, `items`, `submit` | `order_id`, `status`, `version` |
+| `TRANSITION_ORDER` | `key`, `orderId`, `expectedVersion`, `action`, `reason` | `order_id`, `status`, `version` |
+| `REVIEW_ORDER` | `orderId` | Current version, authoritative line prices and tax, stock availability, totals, price token |
+| `FINALIZE_INVOICE` | `key`, `orderId`, `expectedVersion`, `priceToken` | `invoice_id`, `order_id`, `subtotal`, `tax_total`, `total` |
+| `SET_STAFF_ACCESS` | `profileId`, `role`, `active` | Admin-only update of an existing helper or biller profile |
 
-## Edit, finalize, and print
+Use null for the order ID and version when creating a draft. Each item is `{product_id, quantity}`, with quantity as a positive decimal string. Drafts can be empty. Submission and claimed-order edits require at least one line. A transition takes `CLAIM`, `RELEASE`, or `CANCEL`. Send a reason only for cancellation and null for other actions.
 
-- Billers and admins edit submitted orders with `SAVE_ORDER` using the current version. `submit:false` preserves the submitted state. Keep edits local until staff confirm them.
-- Send `{operation:"FINALIZE_INVOICE",key,orderId,expectedVersion}` with the latest order version. Use `data.invoice_id` and the returned decimal strings `subtotal`, `tax_total`, and `total`. The database verifies current catalogue prices, snapshots product and GST details, records stock deductions, and commits invoice and order changes together. It returns the same invoice if the order has already been finalized.
-- Treat any pre-finalization total as an estimate. The order version tracks order changes. A catalogue price edit can change the amount calculated at finalization without changing that version.
-- Reuse the same UUID and exact payload after an uncertain request outcome. An intentional new action requires a new UUID. The API returns `409 OPERATION_CONFLICT` for several cases, including stale versions and insufficient stock. Refresh order state after a conflict and require another review before a changed submission.
-- Load the persisted invoice and its line items by invoice ID under the staff session. Build the print view from the snapshots and stored totals. Reprinting is a read-only action.
+## Database and deployment order
 
-Phase 3 validation should cover simultaneous submissions from three helpers, cross-store isolation, queue refresh after reconnect, stale edits, duplicate finalization, insufficient-stock rollback, and printing the same stored invoice after catalogue changes.
+Apply migrations `20261128000400`, `20261128000500`, and `20261128000600` in order after the three existing migrations. Apply each in its own transaction so the new enum labels are committed before the lifecycle code uses them. The lifecycle is `DRAFT → SUBMITTED → PROCESSING → COMPLETED`. A release returns a processing order to the queue. Authorized users can cancel orders from permitted nonterminal states. Existing finalized orders migrate to `COMPLETED`.
+
+Stock is informational until finalization. PostgreSQL locks the order, catalogue and inventory rows, verifies the reviewed price token, calculates exact decimal INR amounts, writes the invoice and stock ledger, and completes the order in one transaction. If catalogue values change, fetch a new review and confirm it before sending a new finalization request. If concurrent finalization uses the remaining stock, refresh the order and adjust its lines. A completed order has one invoice, and finalization retries return that invoice.
+
+Configure `stores.contact` and `stores.prices_include_tax` for invoice presentation and tax treatment. Configured product tax rates drive line calculations. The default preserves existing tax-inclusive catalogue pricing. Open `/billing/invoices/<id>` to print the stored invoice in thermal or A4 format. Select the 80 mm roll in the printer settings for thermal printing. The invoice view is read-only.

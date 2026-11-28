@@ -24,8 +24,11 @@ export async function POST(request: Request) {
   const parsed = mutation.safeParse(body);
   if (!parsed.success) return failure("INVALID_INPUT", 400);
   const input = parsed.data;
-  if (input.operation === "FINALIZE_INVOICE" && staff.role === "HELPER") return failure("FORBIDDEN", 403);
-  if (input.operation !== "SAVE_ORDER" && input.operation !== "FINALIZE_INVOICE" && staff.role !== "ADMIN") {
+  const billingOperation = input.operation === "FINALIZE_INVOICE" || input.operation === "REVIEW_ORDER";
+  if (staff.role === "HELPER" && (billingOperation || (input.operation === "TRANSITION_ORDER" && input.action !== "CANCEL"))) {
+    return failure("FORBIDDEN", 403);
+  }
+  if (!billingOperation && input.operation !== "SAVE_ORDER" && input.operation !== "TRANSITION_ORDER" && staff.role !== "ADMIN") {
     return failure("FORBIDDEN", 403);
   }
 
@@ -56,10 +59,27 @@ export async function POST(request: Request) {
         return supabase.rpc("put_product_alias", { p_key: input.key, p_product_id: input.productId, p_alias: input.alias, p_language: input.language });
       case "SAVE_ORDER":
         return supabase.rpc("save_order", { p_operation_key: input.key, p_order_id: input.orderId, p_expected_version: input.expectedVersion, p_items: input.items, p_submit: input.submit });
+      case "TRANSITION_ORDER":
+        return supabase.rpc("transition_order", { p_operation_key: input.key, p_order_id: input.orderId, p_expected_version: input.expectedVersion, p_action: input.action, p_reason: input.reason });
+      case "REVIEW_ORDER":
+        return supabase.rpc("review_order", { p_order_id: input.orderId });
+      case "SET_STAFF_ACCESS":
+        return supabase.rpc("set_staff_access", { p_profile_id: input.profileId, p_role: input.role, p_active: input.active });
       case "FINALIZE_INVOICE":
-        return supabase.rpc("finalize_invoice", { p_operation_key: input.key, p_order_id: input.orderId, p_expected_version: input.expectedVersion });
+        return supabase.rpc("finalize_invoice", { p_operation_key: input.key, p_order_id: input.orderId, p_expected_version: input.expectedVersion, p_price_token: input.priceToken });
     }
   })();
 
-  return result.error ? databaseFailure(result.error.code) : reply({ data: result.data });
+  if (!result.error) return reply({ data: result.data });
+  if (input.operation === "FINALIZE_INVOICE" || input.operation === "SAVE_ORDER" || input.operation === "TRANSITION_ORDER" || input.operation === "REVIEW_ORDER") {
+    const conflict = {
+      "order_price_changed": "PRICE_CHANGED",
+      "invalid_order_state": "INVALID_ORDER_STATE",
+      "order_already_claimed": "ORDER_ALREADY_CLAIMED",
+      "order_claim_required": "ORDER_CLAIM_REQUIRED",
+      "insufficient stock": "INSUFFICIENT_STOCK",
+    }[result.error.message.toLowerCase()];
+    if (conflict) return failure(conflict, 409);
+  }
+  return databaseFailure(result.error.code);
 }

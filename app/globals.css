@@ -65,3 +65,26 @@ body {
 .skip-link:focus {
   transform: translateY(0);
 }
+
+@media print {
+  #print-invoice {
+    border: 0;
+    color: #000;
+    background: #fff;
+    padding: 0;
+  }
+
+  #print-invoice tr {
+    break-inside: avoid;
+  }
+
+  body[data-invoice-print="thermal"] #print-invoice {
+    width: 100%;
+    max-width: 74mm;
+    font-size: 10pt;
+  }
+
+  body[data-invoice-print="thermal"] #print-invoice table {
+    font-size: 8pt;
+  }
+}

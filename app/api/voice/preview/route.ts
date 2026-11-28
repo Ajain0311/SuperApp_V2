@@ -2,6 +2,7 @@ import { z } from "zod";
 import { speechToText, structuredExtraction } from "@/lib/ai-provider";
 import { databaseFailure, failure, reply, sameOrigin, staffSession } from "@/lib/inventory-api";
 import { voiceMode } from "@/lib/voice-contract";
+import { normalizeVoiceOrderQuantity } from "@/lib/voice-order-quantity";
 
 const maxBodyBytes = 4 * 1024 * 1024;
 const languages = z.enum(["hi", "en", "hinglish"]);
@@ -77,7 +78,10 @@ export async function POST(request: Request) {
   const transcript = speech.data.text;
   const parsed = await structuredExtraction.extract(transcript, mode.data);
   if (!parsed.ok) return providerFailure(parsed, transcript);
-  const extraction = parsed.data;
+  const extraction = mode.data === "CREATE_ORDER" ? {
+    ...parsed.data,
+    items: parsed.data.items.map((item) => ({ ...item, mrp: null, selling_price: null, purchase_price: null })),
+  } : parsed.data;
   const modeMatches = !extraction.spoken_mode || extraction.spoken_mode === mode.data;
   const lookup = async (item: (typeof extraction.items)[number]) => {
     const query = item.product_name?.trim() || item.brand?.trim();
@@ -92,12 +96,36 @@ export async function POST(request: Request) {
       p_package_unit: fullPackage ? item.package_unit : null,
     });
     if (result.error) return databaseFailure(result.error.code);
-    const candidates: { product_id: string; exact_match: boolean }[] = result.data ?? [];
+    const candidates: { product_id: string; exact_match: boolean; selling_unit: string }[] = result.data ?? [];
     const exact = candidates.filter((candidate) => candidate.exact_match);
-    return {
-      candidates,
-      selectedProductId: exact.length === 1 && modeMatches && !unresolvedPackage ? exact[0].product_id : null,
-    };
+    const selected = exact.length === 1 && modeMatches && !unresolvedPackage ? exact[0] : null;
+    if (mode.data !== "CREATE_ORDER" || !candidates.length) {
+      return { candidates, selectedProductId: selected?.product_id ?? null };
+    }
+
+    const ids = candidates.map((candidate) => candidate.product_id);
+    const [catalogue, stock] = await Promise.all([
+      supabase.from("products").select("id,selling_price,gst_rate").eq("store_id", staff.store_id).eq("active", true).in("id", ids),
+      supabase.from("inventory").select("product_id,quantity").eq("store_id", staff.store_id).in("product_id", ids),
+    ]);
+    if (catalogue.error) return databaseFailure(catalogue.error.code);
+    if (stock.error) return databaseFailure(stock.error.code);
+
+    const catalogueById = new Map(catalogue.data.map((product) => [product.id, product]));
+    const stockById = new Map(stock.data.map((product) => [product.product_id, product.quantity]));
+    const available = candidates.flatMap((candidate) => {
+      const product = catalogueById.get(candidate.product_id);
+      return !product ? [] : [{
+        ...candidate,
+        selling_price: product.selling_price,
+        gst_rate: product.gst_rate ?? undefined,
+        quantity_on_hand: stockById.get(candidate.product_id) ?? null,
+      }];
+    });
+    const selectedProductId = selected && catalogueById.has(selected.product_id) ? selected.product_id : null;
+    const compatible = !selected || !item.quantity_unit || item.order_action === "REMOVE" ||
+      normalizeVoiceOrderQuantity(item.quantity, item.quantity_unit, selected.selling_unit) !== "";
+    return { candidates: available, selectedProductId: compatible ? selectedProductId : null };
   };
 
   const matches = [];

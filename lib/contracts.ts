@@ -48,10 +48,19 @@ export const mutation = z.discriminatedUnion("operation", [
   z.strictObject({
     operation: z.literal("SAVE_ORDER"), ...key,
     orderId: z.uuid().nullable(), expectedVersion: z.int().min(1).max(2147483647).nullable(),
-    items: z.array(z.strictObject({ product_id: z.uuid(), quantity: positiveQuantity })).min(1).max(100),
+    items: z.array(z.strictObject({ product_id: z.uuid(), quantity: positiveQuantity })).max(100),
     submit: z.boolean(),
+  }).refine(({ items, submit }) => !submit || items.length > 0),
+  z.strictObject({
+    operation: z.literal("TRANSITION_ORDER"), ...key, orderId: z.uuid(), expectedVersion: z.int().min(1).max(2147483647),
+    action: z.enum(["CLAIM", "RELEASE", "CANCEL"]), reason: z.string().trim().min(1).max(500).nullable(),
+  }).refine(({ action, reason }) => (action === "CANCEL") === Boolean(reason)),
+  z.strictObject({ operation: z.literal("REVIEW_ORDER"), orderId: z.uuid() }),
+  z.strictObject({ operation: z.literal("SET_STAFF_ACCESS"), profileId: z.uuid(), role: z.enum(["HELPER", "BILLER"]), active: z.boolean() }),
+  z.strictObject({
+    operation: z.literal("FINALIZE_INVOICE"), ...key, orderId: z.uuid(), expectedVersion: z.int().min(1).max(2147483647),
+    priceToken: z.string().min(1).max(256),
   }),
-  z.strictObject({ operation: z.literal("FINALIZE_INVOICE"), ...key, orderId: z.uuid(), expectedVersion: z.int().min(1).max(2147483647) }),
 ]);
 
 export const matchQuery = z.strictObject({

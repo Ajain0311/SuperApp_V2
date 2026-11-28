@@ -14,7 +14,7 @@ Build a single-shop voice-first inventory and billing PWA. The target is a funct
 
 ## Current development phase
 
-Phase 2 implements voice preview and admin inventory. All three migrations are applied to the hosted development database. Phase 2 application code remains local and awaits commit and deployment authorization.
+Phase 3 implements local multi-helper billing. Phase 2 is on GitHub main at `0e5300e`. The three Phase 3 migrations are verified locally and await hosted application and smoke testing.
 
 ## Technology stack
 
@@ -22,7 +22,7 @@ Next.js App Router, strict TypeScript, Tailwind CSS, shadcn/ui, PWA, Supabase Po
 
 ## Verified workspace root and directory paths
 
-- Root is `D:/Projects/SuperApp_V2`.
+- The active checkout root is `D:/FREELANCER/SuperMarket`.
 - Project-scoped roles live under `.codex/agents/`.
 - Root holds `AGENTS.md`, `PROJECT_MEMORY.md`, `.gitignore` and `.env.example`.
 - Application routes are in `app/`, UI components in `components/`, shared modules in `lib/`, and PWA assets in `public/`.
@@ -38,7 +38,7 @@ Git 2.53.0.windows.2, Codex CLI 0.172.0, Node.js 24.14.1, npm 11.11.0 and Python
 
 ## Repository and branch information
 
-Project name is `superapp_v2`. Existing GitHub repository is `Ajain0311/SuperApp_V2`. The sole remote branch and default are `main`. Local `main` tracks `origin/main`. Phase 0 is commit `e89ae1d` and the published Phase 1 foundation is `7241dce`. Phase 2 remains in the local working tree.
+Project name is `superapp_v2`. Existing GitHub repository is `Ajain0311/SuperApp_V2`. The sole remote branch and default are `main`. Local `main` tracks `origin/main`. Phase 0 is commit `e89ae1d`, Phase 1 is `7241dce`, and Phase 2 is `0e5300e`. Phase 3 is in the working tree.
 
 ## Agent registry and file ownership map
 
@@ -56,7 +56,7 @@ A fresh Codex CLI 0.172.0 prompt-input probe included all seven configuration de
 
 ## Database schema and migration status
 
-The first two migrations define the core schema and billing. `supabase/migrations/20261128000300_inventory_workflows.sql` adds admin catalogue and ranked matching, atomic bulk registration, and audited product identity corrections. All three are applied to the hosted development database. See `docs/DATABASE_SCHEMA.md`.
+The first two migrations define the core schema and billing. `supabase/migrations/20261128000300_inventory_workflows.sql` adds admin catalogue and ranked matching, atomic bulk registration, and audited product identity corrections. All three are applied to the hosted development database. Phase 3 migrations `20261128000400_order_lifecycle_statuses.sql`, `20261128000500_order_lifecycle.sql`, and `20261128000600_admin_staff_access.sql` were applied to isolated PostgreSQL for testing. See `docs/BILLING_INTEGRATION.md` for the migration and API sequence.
 
 ## Supabase project configuration
 
@@ -64,7 +64,7 @@ The authorized project ref is `gtecmwdczbktpzmtyezr`. SuperApp Demo Shop has fiv
 
 ## Environment variable and credential registry
 
-Only placeholders belong in root `.env.example`. The authorized local configuration path is `D:/Projects/SuperApp_V2/.env.local`. Remote secret-manager paths are PENDING.
+Only placeholders belong in root `.env.example`. The authorized local configuration path is `.env.local` in the active checkout. It and the historical staff fixture environment file are absent here. Presence checks found no Next.js Supabase settings, operator database URL, service key, or AI provider keys in the current process or the ignored root `.env`. The table below records the historical Phase 2 workspace.
 
 | Service | Variable | Authorized local path | Status | Purpose | Last verified |
 | --- | --- | --- | --- | --- | --- |
@@ -76,11 +76,11 @@ Only placeholders belong in root `.env.example`. The authorized local configurat
 | Groq | `GROQ_API_KEY` | `D:/Projects/SuperApp_V2/.env.local` | Configured locally | Selected transcription and structured extraction | 2026-11-28 |
 | OpenAI | `OPENAI_API_KEY` | `D:/Projects/SuperApp_V2/.env.local` | Missing | Optional, explicitly selected server-side speech or extraction | 2026-11-28 |
 
-The ignored local file contains public Supabase configuration and the server-only Groq setting. Credentials shared in conversation need rotation. Inventory workflows use the staff session and require no privileged key at runtime.
+The previous workspace used an ignored local file for Supabase configuration and the server-only Groq setting. Inventory and billing workflows use the staff session and require no privileged key at runtime.
 
 ## API endpoints and shared contracts
 
-Staff requests use `POST /api/operations` for matching, single and bulk registration, variant corrections, aliases, stock, pricing, order writes and invoice finalization. `GET /api/admin/inventory` serves catalogue and stock history. `POST /api/voice/preview` handles authenticated multipart recording and returns editable preview data. See `docs/API_CONTRACT.md`.
+Staff requests use `POST /api/operations` for matching, inventory mutations, `SAVE_ORDER`, `TRANSITION_ORDER`, `REVIEW_ORDER`, `FINALIZE_INVOICE`, and `SET_STAFF_ACCESS`. `GET /api/admin/inventory` serves catalogue and stock history. `POST /api/voice/preview` handles authenticated multipart recording and returns an editable preview, including add, remove, or quantity replacement for orders. See `docs/API_CONTRACT.md` and `docs/BILLING_INTEGRATION.md`.
 
 ## AI models and voice processing configuration
 
@@ -106,13 +106,19 @@ Vercel targeting is approved. Project, deployment configuration and deployed URL
 
 Published the Phase 1 foundation. Added Phase 2 MediaRecorder, auth-scoped preview, editable voice confirmation, manual and bulk inventory forms, duplicate review, ranked matching, stock and price actions, aliases, variant correction, low-stock filters and stock movement history. Added a helper order preview and the Phase 3 billing handoff.
 
+Implemented Phase 3 independent helper baskets, manual and voice order input, scoped order history, pending request recovery, a live billing queue, exclusive claims, price review, and printable invoice snapshots. Main application paths are `app/(staff)/helper/`, `app/(staff)/billing/`, `app/(staff)/admin/staff/`, `app/api/operations/route.ts`, and `lib/billing-client.ts`. Admins manage existing helper and biller access and view store audit history. Auth account provisioning remains an operator task.
+
+The lifecycle is `DRAFT → SUBMITTED → PROCESSING → COMPLETED`, with release to `SUBMITTED` and authorized cancellation from nonterminal states. Database functions `save_order`, `transition_order`, `review_order`, and `finalize_invoice` enforce version, price token and claimant guards. The invoice, exact INR totals, stock deduction, and audit write commit together. Configuration adds optional `stores.contact` and `stores.prices_include_tax` with the historical tax-inclusive default. `set_staff_access` updates non-admin staff profiles under store-scoped authorization.
+
+Architect coordinated and integrated. Database owned the lifecycle migrations. Frontend owned the helper workspace. Voice AI owned the voice route, schema, provider and draft preview. Billing and backend independently reviewed invoicing and authorization. QA/DevOps independently exercised database and API integration.
+
 ## Tasks in progress
 
 None.
 
 ## Pending tasks
 
-Await Phase 3 instructions. Wire confirmed helper orders, the Realtime billing queue, finalization, and printable invoices using `docs/BILLING_INTEGRATION.md`. CSV import was deferred to prioritize core workflows.
+Verify the Phase 3 migrations and workflows on the authorized development environment. CSV import remains deferred.
 
 ## Known bugs and failed approaches
 
@@ -132,17 +138,23 @@ Groq passed live STT with synthesized English audio and live structured extracti
 
 A production-mode mobile Chromium run passed the full recording-to-save path using synthesized audio as the microphone source. Live Groq preview and hosted registration both returned 200 after manual correction. The generated development SKU was `SKU-8EBC945A054E96FC9F15B576`, with opening stock of 30 pieces.
 
+Phase 3 TypeScript, ESLint, and the production build passed. On local Node 22.11, the build used `NODE_OPTIONS=--experimental-require-module` so Tailwind could load an ESM dependency in its worker. The production HTTP smoke test returned 200 for sign-in and redirected unauthenticated requests from helper, billing, invoice and staff admin routes to sign-in.
+
+All six migrations passed in isolated PGlite. Fixture checks covered independent orders, submission replay, claim/release/cancel, unauthorized and cross-store access, changed prices, exact inclusive and exclusive tax totals, receipt contact snapshots, stock shortfall rollback, immutable invoice reads, and staff access auditing. A disposable PostgreSQL 17.12 instance separately passed three overlapping helper submissions, competing claims, same-key concurrent invoice finalization, and two invoices contending for the same stock. The stock race left one invoice, one sale movement and two of the original five units. PostgreSQL logical replication emitted order inserts and updates for the Supabase publication.
+
+Mocked API and Realtime-hook checks passed for origin and role enforcement, RPC serialization, stock and price conflicts, initial load, event refresh, reconnect, and retry with the original payload. Browser-independent basket and voice checks covered manual entry, separate drafts, packaged and loose quantities, decimal rounding, ambiguous and unavailable matches, mixed voice actions, database prices, and missing-provider fallback.
+
 ## Current blockers
 
-No local Phase 2 blocker remains. Hosted Phase 2 front-end deployment requires authorization and a server-side Groq key in Vercel. Physical microphone testing and live Hindi or Hinglish speech recognition are pending. Hindi and Hinglish text extraction was verified.
+Hosted validation requires authorized Supabase app settings, a migration connection, and isolated staff accounts. Live voice requires the selected provider key. Phase 3 migrations, hosted Realtime, live speech, and physical receipt printing have not been exercised on the hosted setup.
 
 ## User preferences and important instructions
 
-Use only `main`, preserve existing work, avoid unnecessary scaffolding, and favor simple reliable implementation. Follow the commit, push, test artifact and deployment rules in AGENTS.md. Stop after Phase 2.
+Use only `main`, preserve existing work, avoid unnecessary scaffolding, and favor simple reliable implementation. Follow the commit, push, test artifact and deployment rules in AGENTS.md. Stop after Phase 3.
 
 ## Next recommended action
 
-Provide the Phase 3 master prompt, or authorize publishing and deploying the verified Phase 2 changes.
+Restore the authorized development configuration and run a three-helper, one-biller hosted smoke test before advancing to Phase 4. Phase 3 has no commit, push or deployment.
 
 ## Timestamped session history
 

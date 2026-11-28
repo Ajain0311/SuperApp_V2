@@ -9,7 +9,7 @@ Apply [inventory foundation](../supabase/migrations/20261128000100_inventory_fou
 | `stores`, `profiles` | A profile links a Supabase Auth user to one store and one active staff role. |
 | `products`, `product_aliases`, `inventory` | A store owns its SKUs. Each SKU has one inventory row and may have multiple aliases. |
 | `stock_movements` | Each inventory change records the same-store product and actor, previous quantity, signed delta, resulting quantity, event type and reference UUID. |
-| `orders`, `order_items`, `invoices`, `invoice_items` | Billing records contain same-store relationships and final price and tax snapshots. See the billing migration for lifecycle and constraints. |
+| `orders`, `order_items`, `invoices`, `invoice_items` | Billing records contain same-store relationships, order versions and claims, and final prices and tax snapshots. See the [billing integration](BILLING_INTEGRATION.md) for the Phase 3 lifecycle and migration sequence. |
 | `voice_requests` | Each row belongs to the actor and store. It holds request state and optional transcript and extraction. There is no recording field. |
 | `audit_logs` | Store and actor are recorded for administrative and billing actions. |
 | `private.operations` | The unique scope is store, actor and operation key. The row stores the operation name, normalized JSON representation of the submitted arguments, and result. |

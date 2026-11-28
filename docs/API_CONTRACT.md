@@ -13,7 +13,10 @@ Send `POST /api/operations` with an active Supabase staff session and `Content-T
 | `{operation:"PUT_PRODUCT_ALIAS",key,productId,alias,language}` | Admin | `put_product_alias`, records a product synonym |
 | `{operation:"UPDATE_PRODUCT_IDENTITY",key,productId,identity}` | Admin | `update_product_identity`, edits supported labels and barcode without changing SKU or stock |
 | `{operation:"SAVE_ORDER",key,orderId,expectedVersion,items,submit}` | Staff, subject to ownership and order state | `save_order`, returns order ID, state and version |
-| `{operation:"FINALIZE_INVOICE",key,orderId,expectedVersion}` | Admin or biller | `finalize_invoice`, returns invoice and totals |
+| `{operation:"TRANSITION_ORDER",key,orderId,expectedVersion,action,reason}` | Staff, subject to role, ownership, and order state | `transition_order`, returns order ID, state and version |
+| `{operation:"REVIEW_ORDER",orderId}` | Admin or biller | `review_order`, returns current line prices, taxes, stock, version, and price token |
+| `{operation:"FINALIZE_INVOICE",key,orderId,expectedVersion,priceToken}` | Admin or biller holding the claim, or authorized replay | `finalize_invoice`, returns invoice and totals |
+| `{operation:"SET_STAFF_ACCESS",profileId,role,active}` | Admin | `set_staff_access`, updates access for a same-store helper or biller profile |
 
 Product input contains `name`, `brand`, `category`, `variant`, `package_size`, `package_unit`, `selling_unit`, optional nullable `barcode`, and the pricing fields `mrp`, `selling_price`, `purchase_price`, optional `gst_rate` and optional nullable `gst_code`. Omit `sku_code` to generate a stable SKU on the backend. A price update can supply any nonempty subset of the pricing fields. Package units are g, kg, ml, l and pc. Selling units are pc, kg and l. Each order item is `{product_id,quantity}`. For a new order, set `orderId` and `expectedVersion` to null. Subsequent updates use the last observed version.
 
