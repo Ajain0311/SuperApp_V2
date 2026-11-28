@@ -14,11 +14,11 @@ Build a single-shop voice-first inventory and billing PWA. The target is a funct
 
 ## Current development phase
 
-Phase 1 local foundation is complete. Hosted migration and end-to-end authorization verification are pending. Phase 2 will wire the retail workflows and voice pipeline after the next master prompt.
+Phase 2 implements voice preview and admin inventory. All three migrations are applied to the hosted development database. Phase 2 application code remains local and awaits commit and deployment authorization.
 
 ## Technology stack
 
-Next.js App Router, strict TypeScript, Tailwind CSS, shadcn/ui, PWA, Supabase PostgreSQL/Auth/Realtime, Zod and OpenAI SDK. Phase 2 will wire browser recording, speech recognition and structured output. See `package.json` and `package-lock.json` for exact direct and transitive dependency versions.
+Next.js App Router, strict TypeScript, Tailwind CSS, shadcn/ui, PWA, Supabase PostgreSQL/Auth/Realtime and Zod. The browser uses MediaRecorder. Server adapters call Groq, xAI, or OpenAI HTTP endpoints. See `package.json` and `package-lock.json` for exact dependency versions.
 
 ## Verified workspace root and directory paths
 
@@ -38,7 +38,7 @@ Git 2.53.0.windows.2, Codex CLI 0.172.0, Node.js 24.14.1, npm 11.11.0 and Python
 
 ## Repository and branch information
 
-Project name is `superapp_v2`. Existing GitHub repository is `Ajain0311/SuperApp_V2`. The sole remote branch and default are `main`. Local `main` tracks `origin/main`. Phase 0 was committed locally as `e89ae1d`, based on the empty remote baseline `dc68bcf`. Phase 1 remains in the local working tree.
+Project name is `superapp_v2`. Existing GitHub repository is `Ajain0311/SuperApp_V2`. The sole remote branch and default are `main`. Local `main` tracks `origin/main`. Phase 0 is commit `e89ae1d` and the published Phase 1 foundation is `7241dce`. Phase 2 remains in the local working tree.
 
 ## Agent registry and file ownership map
 
@@ -56,11 +56,11 @@ A fresh Codex CLI 0.172.0 prompt-input probe included all seven configuration de
 
 ## Database schema and migration status
 
-Core schema and inventory RPCs are in `supabase/migrations/20261128000100_inventory_foundation.sql`. Order, invoicing and billing RPCs are in `supabase/migrations/20261128000200_billing.sql`. See `docs/DATABASE_SCHEMA.md`. Hosted application is PENDING.
+The first two migrations define the core schema and billing. `supabase/migrations/20261128000300_inventory_workflows.sql` adds admin catalogue and ranked matching, atomic bulk registration, and audited product identity corrections. All three are applied to the hosted development database. See `docs/DATABASE_SCHEMA.md`.
 
 ## Supabase project configuration
 
-The authorized project ref is `gtecmwdczbktpzmtyezr`. Auth health returned HTTP 200. The Data API reported the app's profiles table as absent from its schema cache. The migration apply, staff provisioning and hosted Realtime are PENDING.
+The authorized project ref is `gtecmwdczbktpzmtyezr`. SuperApp Demo Shop has five verified staff accounts. Phase 2 catalogue, role checks, and stock movements were verified through the hosted Data API. Hosted Realtime delivery is PENDING Phase 3.
 
 ## Environment variable and credential registry
 
@@ -73,17 +73,18 @@ Only placeholders belong in root `.env.example`. The authorized local configurat
 | Supabase | `SUPABASE_SERVICE_ROLE_KEY` | `D:/Projects/SuperApp_V2/.env.local` | Missing | Privileged server operations if required | 2026-11-28 |
 | Supabase PostgreSQL | `DATABASE_URL` | `D:/Projects/SuperApp_V2/.env.local` | Missing | Authorized operator migration connection | 2026-11-28 |
 | xAI | `XAI_API_KEY` | `D:/Projects/SuperApp_V2/.env.local` | Missing | Preferred server-side speech and extraction | 2026-11-28 |
+| Groq | `GROQ_API_KEY` | `D:/Projects/SuperApp_V2/.env.local` | Configured locally | Selected transcription and structured extraction | 2026-11-28 |
 | OpenAI | `OPENAI_API_KEY` | `D:/Projects/SuperApp_V2/.env.local` | Missing | Optional, explicitly selected server-side speech or extraction | 2026-11-28 |
 
-The ignored local file contains the two public Supabase configuration values. Privileged credentials provided in conversation need rotation. The app uses the staff session and requires no privileged key for its Phase 1 workflow.
+The ignored local file contains public Supabase configuration and the server-only Groq setting. Credentials shared in conversation need rotation. Inventory workflows use the staff session and require no privileged key at runtime.
 
 ## API endpoints and shared contracts
 
-Staff requests use `POST /api/operations` for product matching, registration, aliases, stock, pricing, order writes and invoice finalization. See `docs/API_CONTRACT.md`. Staff routes are `/helper`, `/billing` and `/admin`.
+Staff requests use `POST /api/operations` for matching, single and bulk registration, variant corrections, aliases, stock, pricing, order writes and invoice finalization. `GET /api/admin/inventory` serves catalogue and stock history. `POST /api/voice/preview` handles authenticated multipart recording and returns editable preview data. See `docs/API_CONTRACT.md`.
 
 ## AI models and voice processing configuration
 
-`STT_PROVIDER` and `EXTRACTION_PROVIDER` default to `xai` independently. `lib/ai-provider.ts` uses the official `https://api.x.ai/v1` endpoints and validates output with Zod. OpenAI is selectable per stage and requires explicit model configuration. Failed requests return structured errors. No automatic provider fallback or paid retry is enabled. Admin manual product entry uses the regular authorized registration endpoint.
+`STT_PROVIDER` and `EXTRACTION_PROVIDER` are independently set to `groq` locally. Actual model discovery returned `whisper-large-v3-turbo` for transcription and `openai/gpt-oss-20b` for strict structured extraction. Both endpoints returned HTTP 200. Observed request limits were 2,000 per day for transcription and 1,000 per day for extraction. xAI and OpenAI remain explicit alternatives. Failure handling returns a stable error and never changes provider automatically. Manual product entry uses the authorized registration endpoint. [Groq limits](https://console.groq.com/docs/rate-limits)
 
 xAI documents `grok-voice-transcribe-2.0`, Hindi and English support, and automatic language switching. Published batch STT pricing is USD 0.10 per audio hour, with a published REST limit of 10 requests per second. Actual team limits, remaining quota and Hinglish accuracy are UNKNOWN. [xAI pricing and limits](https://docs.x.ai/developers/models/speech-to-text) · [xAI language support](https://docs.x.ai/developers/model-capabilities/audio/speech-to-text)
 
@@ -103,7 +104,7 @@ Vercel targeting is approved. Project, deployment configuration and deployed URL
 
 ## Completed tasks
 
-Committed Phase 0 locally after checking secret protection. Added the application shell, PWA assets, staff authentication, validated operation route, database migrations and Phase 1 documentation.
+Published the Phase 1 foundation. Added Phase 2 MediaRecorder, auth-scoped preview, editable voice confirmation, manual and bulk inventory forms, duplicate review, ranked matching, stock and price actions, aliases, variant correction, low-stock filters and stock movement history. Added a helper order preview and the Phase 3 billing handoff.
 
 ## Tasks in progress
 
@@ -111,7 +112,7 @@ None.
 
 ## Pending tasks
 
-Await Phase 2 instructions. Then connect recording and voice processing, staff workflows, queue subscriptions, catalogue operations and printable invoices. Provision hosted resources only when authorized.
+Await Phase 3 instructions. Wire confirmed helper orders, the Realtime billing queue, finalization, and printable invoices using `docs/BILLING_INTEGRATION.md`. CSV import was deferred to prioritize core workflows.
 
 ## Known bugs and failed approaches
 
@@ -125,19 +126,32 @@ Embedded PostgreSQL applied both migrations and passed normalized SKU uniqueness
 
 The provider update passed ESLint, TypeScript and the production build. Mocked HTTP checks passed for independent provider selection, language hints, invalid structured output, rate-limit delay, timeout and no automatic fallback. Live AI and hosted manual product submission were NOT EXECUTED.
 
+Phase 2 ESLint, TypeScript and production build passed. Embedded PostgreSQL passed bulk atomicity and replay, 500 g and 0.5 kg duplicate handling, shared-alias ambiguity, variant and package filters, identity audit, and RLS. Hosted Supabase passed catalogue reads, bulk registration and idempotent replay, concurrent intentional restocks with a concurrent retry, ledger verification, and helper write denial.
+
+Groq passed live STT with synthesized English audio and live structured extraction for English, Hindi, and Hinglish example text. Mobile Chromium passed hosted admin login, catalogue search and history, helper authorization, simulated microphone capture, editable mocked previews, cancel reset, missing-AI manual fallback and retry-safe bulk confirmation. Mocked adapter checks passed for invalid responses, rate limits and explicit provider selection.
+
+A production-mode mobile Chromium run passed the full recording-to-save path using synthesized audio as the microphone source. Live Groq preview and hosted registration both returned 200 after manual correction. The generated development SKU was `SKU-8EBC945A054E96FC9F15B576`, with opening stock of 30 pieces.
+
 ## Current blockers
 
-Hosted migrations need a rotated database credential in an authorized local configuration. Staff account provisioning is required for live sign-in and Realtime. The xAI key and account quota verification are needed before selecting an extraction model. Vercel project configuration is pending deployment authorization.
+No local Phase 2 blocker remains. Hosted Phase 2 front-end deployment requires authorization and a server-side Groq key in Vercel. Physical microphone testing and live Hindi or Hinglish speech recognition are pending. Hindi and Hinglish text extraction was verified.
 
 ## User preferences and important instructions
 
-Use only `main`, preserve existing work, avoid unnecessary scaffolding, and favor simple reliable implementation. Follow the commit, push, test artifact and deployment rules in AGENTS.md. Stop after Phase 1.
+Use only `main`, preserve existing work, avoid unnecessary scaffolding, and favor simple reliable implementation. Follow the commit, push, test artifact and deployment rules in AGENTS.md. Stop after Phase 2.
 
 ## Next recommended action
 
-Provide the Phase 2 master prompt. Configure authorized credentials in `.env.local` as integration testing requires.
+Provide the Phase 3 master prompt, or authorize publishing and deploying the verified Phase 2 changes.
 
 ## Timestamped session history
+
+### Latest hosted setup
+
+- Applied both Phase 1 SQL migrations to the hosted Supabase project over verified TLS. Created SuperApp Demo Shop with one admin, one biller and three helpers. Verified password sign-in and the active profile role for all five accounts through the public client.
+- Temporary account passwords are stored only in the ignored local `.env.staff-dummy` file. Hosted Realtime and the Vercel login UI were not exercised in this session.
+- Seeded six `DEMO-` SKUs with opening stock through the hosted owner session. Submitted sample order `604bbc77-8edc-4dcc-9483-3b4c6883f172`. Verified the helper session could read all six SKUs and the biller session could read the submitted order. The order remains unfinalized.
+- Applied the Phase 2 workflow migration over verified TLS. Hosted integration checks created development SKU `DEMO-QA-1FBB24E9` to verify concurrent stock writes and the ledger.
 
 - 2026-11-28 16:12 +05:30. Architect initialized Phase 0 files and recorded the verified environment and remote baseline.
 - 2026-11-28 +05:30. Architect verified the repository structure, role syntax, and credential protections. Phase 0 files are local on main.

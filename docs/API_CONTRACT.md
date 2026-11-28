@@ -4,17 +4,24 @@ Send `POST /api/operations` with an active Supabase staff session and `Content-T
 
 | Request | Role | Database operation |
 | --- | --- | --- |
-| `{query}` | Any staff | `match_products`, candidates for manual selection |
+| `{query,brand?,variant?,package_size?,package_unit?}` | Any staff | `match_inventory_products`, ranked candidates for manual selection |
 | `{operation:"REGISTER_PRODUCT",key,product,openingQuantity}` | Admin | `register_product`, returns created flag, product and quantity |
+| `{operation:"BULK_REGISTER_PRODUCTS",key,items:[{product,openingQuantity}]}` | Admin | `register_products_bulk`, commits all valid items atomically and returns per-item results |
 | `{operation:"RESTOCK",key,productId,quantity}` | Admin | `restock`, adds quantity |
 | `{operation:"RECONCILE_STOCK",key,productId,quantity}` | Admin | `reconcile_stock`, sets confirmed physical quantity |
 | `{operation:"UPDATE_PRICE",key,productId,prices}` | Admin | `update_product_prices`, changes pricing only |
 | `{operation:"PUT_PRODUCT_ALIAS",key,productId,alias,language}` | Admin | `put_product_alias`, records a product synonym |
+| `{operation:"UPDATE_PRODUCT_IDENTITY",key,productId,identity}` | Admin | `update_product_identity`, edits supported labels and barcode without changing SKU or stock |
 | `{operation:"SAVE_ORDER",key,orderId,expectedVersion,items,submit}` | Staff, subject to ownership and order state | `save_order`, returns order ID, state and version |
 | `{operation:"FINALIZE_INVOICE",key,orderId,expectedVersion}` | Admin or biller | `finalize_invoice`, returns invoice and totals |
 
-Product input contains `sku_code`, `name`, `brand`, `category`, `variant`, `package_size`, `package_unit`, `selling_unit`, optional nullable `barcode`, and the pricing fields `mrp`, `selling_price`, `purchase_price`, optional `gst_rate` and optional nullable `gst_code`. A price update can supply any nonempty subset of the pricing fields. Package units are g, kg, ml, l and pc. Selling units are pc, kg and l. Each order item is `{product_id,quantity}`. For a new order, set `orderId` and `expectedVersion` to null. Subsequent updates use the last observed version.
+Product input contains `name`, `brand`, `category`, `variant`, `package_size`, `package_unit`, `selling_unit`, optional nullable `barcode`, and the pricing fields `mrp`, `selling_price`, `purchase_price`, optional `gst_rate` and optional nullable `gst_code`. Omit `sku_code` to generate a stable SKU on the backend. A price update can supply any nonempty subset of the pricing fields. Package units are g, kg, ml, l and pc. Selling units are pc, kg and l. Each order item is `{product_id,quantity}`. For a new order, set `orderId` and `expectedVersion` to null. Subsequent updates use the last observed version.
 
 Common responses include 400 invalid input, 401 staff session required, 403 forbidden, 404 missing resource, 409 conflict and 503 missing Supabase configuration. For a stale version, reload the order before resubmitting. A client cannot override invoice amounts or inventory rules.
 
 Order lifecycle is draft → submitted → finalized. Helpers can prepare and submit their own orders. Billers and admins can edit submitted orders and finalize them. Finalization snapshots database pricing and tax, validates quantities and commits one invoice and stock deduction per order.
+
+## Read and preview endpoints
+
+- `GET /api/admin/inventory?q=&category=&lowStock=false&page=1` returns admin-only products, categories, recent movements and pagination metadata. Low stock means five or fewer selling units.
+- `POST /api/voice/preview` accepts multipart `audio`, `mode`, and `language` (`hi`, `en`, or `hinglish`). It returns a transcript, validated extraction and candidate arrays. All staff may preview customer orders. Inventory modes require admin. The endpoint never mutates data. Provider errors can include a transcript and the `Retry-After` header.

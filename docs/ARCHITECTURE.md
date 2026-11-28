@@ -8,7 +8,7 @@ One Next.js App Router application serves all staff. Supabase Auth establishes i
 | Biller | `/billing` | Review the store queue, edit submitted orders, finalize once and print invoices |
 | Admin | `/admin` | Maintain the catalogue, manage stock and prices, administer staff, and review sales and stock movements |
 
-The Phase 1 shell establishes navigation, login, role gates and manual product registration. Phase 2 connects the remaining workflow controls. Staff use password sign-in and receive roles through trusted provisioning. There is no public registration or self-assignment.
+Phase 2 connects voice preview and the admin inventory workflows. The helper can review a voice order preview. Order submission, the live billing queue and invoice printing are Phase 3 integration tasks. Staff use password sign-in and receive roles through trusted provisioning. There is no public registration or self-assignment.
 
 PostgreSQL is authoritative for SKUs, stock, prices and invoices. The backend validates incoming requests with Zod and calls restricted RPCs using the staff session. The transaction records stock and invoice changes together. Realtime order changes trigger a queue refetch under the same read policy. The PWA manifest supports installation, and offline mode cannot post a sale or cache staff data.
 

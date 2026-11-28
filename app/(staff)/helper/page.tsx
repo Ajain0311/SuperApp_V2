@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { StaffWorkspace } from "@/components/staff-workspace";
 import { requireStaff } from "@/lib/auth";
+import { HelperVoicePreview } from "./voice-preview";
 
 export const metadata: Metadata = { title: "Helper" };
 
@@ -8,6 +9,7 @@ export default async function HelperPage() {
   await requireStaff("HELPER");
 
   return (
+    <div className="space-y-6">
     <StaffWorkspace
       title="Customer orders"
       description="Prepare a separate order for each customer and send confirmed items to the billing counter."
@@ -18,5 +20,7 @@ export default async function HelperPage() {
         { id: "status", title: "Submitted orders", description: "Track orders sent to the billing counter." },
       ]}
     />
+    <HelperVoicePreview />
+    </div>
   );
 }

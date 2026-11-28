@@ -1,0 +1,114 @@
+import { z } from "zod";
+import { speechToText, structuredExtraction } from "@/lib/ai-provider";
+import { databaseFailure, failure, reply, sameOrigin, staffSession } from "@/lib/inventory-api";
+import { voiceMode } from "@/lib/voice-contract";
+
+const maxBodyBytes = 4 * 1024 * 1024;
+const languages = z.enum(["hi", "en", "hinglish"]);
+const statuses = {
+  not_configured: 503,
+  invalid_input: 400,
+  no_speech: 422,
+  rate_limited: 429,
+  timeout: 504,
+  unavailable: 502,
+  invalid_response: 502,
+};
+
+async function readMultipart(request: Request) {
+  if (Number(request.headers.get("content-length")) > maxBodyBytes) return failure("AUDIO_TOO_LARGE", 413);
+  const reader = request.body?.getReader();
+  if (!reader) return failure("INVALID_INPUT", 400);
+
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value.length;
+      if (size > maxBodyBytes) {
+        await reader.cancel().catch(() => undefined);
+        return failure("AUDIO_TOO_LARGE", 413);
+      }
+      chunks.push(value);
+    }
+
+    const bytes = new Uint8Array(size);
+    let offset = 0;
+    for (const chunk of chunks) {
+      bytes.set(chunk, offset);
+      offset += chunk.length;
+    }
+    const contentType = request.headers.get("content-type") ?? "";
+    return await new Response(bytes, { headers: { "Content-Type": contentType } }).formData();
+  } catch {
+    return failure("INVALID_INPUT", 400);
+  } finally {
+    reader.releaseLock();
+  }
+}
+
+function providerFailure(result: { code: keyof typeof statuses; retryAfterSeconds?: number }, transcript?: string) {
+  const headers = result.retryAfterSeconds === undefined ? undefined : { "Retry-After": String(result.retryAfterSeconds) };
+  return reply({ error: { code: `AI_${result.code.toUpperCase()}` }, transcript }, statuses[result.code], headers);
+}
+
+export async function POST(request: Request) {
+  if (!sameOrigin(request)) return failure("ORIGIN_REJECTED", 403);
+  if (request.headers.get("content-type")?.split(";")[0]?.trim().toLowerCase() !== "multipart/form-data") {
+    return failure("MULTIPART_REQUIRED", 415);
+  }
+  const session = await staffSession();
+  if (session.response) return session.response;
+  const { staff, supabase } = session;
+  const form = await readMultipart(request);
+  if (form instanceof Response) return form;
+
+  const mode = voiceMode.safeParse(form.get("mode"));
+  const language = languages.safeParse(form.get("language") ?? "hinglish");
+  const audio = form.get("audio");
+  if (!mode.success || !language.success || !(audio instanceof File)) return failure("INVALID_INPUT", 400);
+  if (mode.data !== "CREATE_ORDER" && staff.role !== "ADMIN") return failure("FORBIDDEN", 403);
+
+  const speech = await speechToText.transcribe(audio, language.data);
+  if (!speech.ok) return providerFailure(speech);
+
+  const transcript = speech.data.text;
+  const parsed = await structuredExtraction.extract(transcript, mode.data);
+  if (!parsed.ok) return providerFailure(parsed, transcript);
+  const extraction = parsed.data;
+  const modeMatches = !extraction.spoken_mode || extraction.spoken_mode === mode.data;
+  const lookup = async (item: (typeof extraction.items)[number]) => {
+    const query = item.product_name?.trim() || item.brand?.trim();
+    if (!query) return { candidates: [], selectedProductId: null };
+    const fullPackage = item.package_size && Number(item.package_size) > 0 && item.package_unit;
+    const unresolvedPackage = !fullPackage && Boolean(item.package_size || item.package_unit);
+    const result = await supabase.rpc("match_inventory_products", {
+      p_query: query,
+      p_brand: item.brand,
+      p_variant: item.variant,
+      p_package_size: fullPackage ? item.package_size : null,
+      p_package_unit: fullPackage ? item.package_unit : null,
+    });
+    if (result.error) return databaseFailure(result.error.code);
+    const candidates: { product_id: string; exact_match: boolean }[] = result.data ?? [];
+    const exact = candidates.filter((candidate) => candidate.exact_match);
+    return {
+      candidates,
+      selectedProductId: exact.length === 1 && modeMatches && !unresolvedPackage ? exact[0].product_id : null,
+    };
+  };
+
+  const matches = [];
+  const batchSize = 8;
+  for (let index = 0; index < extraction.items.length; index += batchSize) {
+    const results = await Promise.all(extraction.items.slice(index, index + batchSize).map(lookup));
+    for (const result of results) {
+      if (result instanceof Response) return result;
+      matches.push(result);
+    }
+  }
+
+  return reply({ data: { transcript, extraction, matches } });
+}

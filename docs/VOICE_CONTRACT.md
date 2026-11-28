@@ -1,8 +1,10 @@
 # Voice processing contract
 
-Phase 1 includes the server-only adapters in `lib/ai-provider.ts` and manual registration on the admin page. Phase 2 connects browser recording and the authenticated preview endpoint.
+Phase 2 connects `components/voice-recorder.tsx` to the authenticated preview endpoint at `/api/voice/preview`. The admin can edit and confirm a preview or use manual entry. The helper can preview order items for Phase 3.
 
-Set `STT_PROVIDER` and `EXTRACTION_PROVIDER` independently. Both default to xAI. Transcription uses `POST /v1/stt` and `grok-voice-transcribe-2.0`. Hindi and English use the respective language hint. Hinglish omits the hint so the service can follow language switches. Review real code-switched samples before rollout. Extraction uses `POST /v1/responses` with JSON Schema Structured Outputs. Leave `XAI_EXTRACTION_MODEL` empty until the authorized account's model access, quota and a structured response are verified. [xAI transcription](https://docs.x.ai/developers/model-capabilities/audio/speech-to-text) · [xAI Structured Outputs](https://docs.x.ai/developers/model-capabilities/text/structured-outputs)
+Set `STT_PROVIDER` and `EXTRACTION_PROVIDER` independently. The example config selects Groq with `whisper-large-v3-turbo` for transcription and `openai/gpt-oss-20b` for strict JSON Schema extraction. Set `GROQ_API_KEY` in the ignored local environment or the deployment secret store. Hindi and English use their respective hints. Hinglish omits the hint to allow language detection. [Groq transcription](https://console.groq.com/docs/speech-to-text) · [Groq Structured Outputs](https://console.groq.com/docs/structured-outputs)
+
+xAI remains selectable and uses `POST /v1/stt` and `POST /v1/responses`. Leave `XAI_EXTRACTION_MODEL` empty until the authorized account's model access and quota are verified. [xAI transcription](https://docs.x.ai/developers/model-capabilities/audio/speech-to-text) · [xAI Structured Outputs](https://docs.x.ai/developers/model-capabilities/text/structured-outputs)
 
 An operator can explicitly select OpenAI for either stage and configure that stage's model. Calls have a 20-second deadline. A rate-limit response returns the provider's retry delay when available. Errors return a stable failure code and the UI can offer a user-initiated retry or manual entry. The application never retries a billable request or switches providers automatically.
 

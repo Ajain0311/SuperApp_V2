@@ -1,31 +1,23 @@
-import { getStaff } from "@/lib/auth";
 import { matchQuery, mutation } from "@/lib/contracts";
-import { createSupabaseServerClient } from "@/lib/supabase/server";
-
-function reply(body: unknown, status = 200) {
-  return Response.json(body, { status, headers: { "Cache-Control": "private, no-store" } });
-}
-
-function failure(code: string, status: number) {
-  return reply({ error: { code } }, status);
-}
+import { databaseFailure, failure, registrationSku, reply, sameOrigin, staffSession } from "@/lib/inventory-api";
 
 export async function POST(request: Request) {
-  const origin = request.headers.get("origin");
-  const host = request.headers.get("host");
-  if (origin && (!URL.canParse(origin) || new URL(origin).host !== host)) return failure("ORIGIN_REJECTED", 403);
+  if (!sameOrigin(request)) return failure("ORIGIN_REJECTED", 403);
   if (request.headers.get("content-type")?.split(";")[0]?.trim().toLowerCase() !== "application/json") {
     return failure("JSON_REQUIRED", 415);
   }
-  const supabase = await createSupabaseServerClient();
-  if (!supabase) return failure("SUPABASE_NOT_CONFIGURED", 503);
-  const staff = await getStaff(supabase);
-  if (!staff) return failure("STAFF_REQUIRED", 401);
+  const session = await staffSession();
+  if (session.response) return session.response;
+  const { staff, supabase } = session;
 
   const body = await request.json().catch(() => null);
   const match = matchQuery.safeParse(body);
   if (match.success) {
-    const result = await supabase.rpc("match_products", { p_query: match.data.query });
+    const { query, brand, variant, package_size, package_unit } = match.data;
+    const result = await supabase.rpc("match_inventory_products", {
+      p_query: query, p_brand: brand, p_variant: variant,
+      p_package_size: package_size, p_package_unit: package_unit,
+    });
     return result.error ? databaseFailure(result.error.code) : reply({ data: result.data });
   }
 
@@ -40,13 +32,26 @@ export async function POST(request: Request) {
   const result = await (async () => {
     switch (input.operation) {
       case "REGISTER_PRODUCT":
-        return supabase.rpc("register_product", { p_key: input.key, p_product: input.product, p_opening_quantity: input.openingQuantity });
+        return supabase.rpc("register_product", {
+          p_key: input.key, p_opening_quantity: input.openingQuantity,
+          p_product: { ...input.product, sku_code: input.product.sku_code ?? registrationSku(staff, input.key, "single") },
+        });
+      case "BULK_REGISTER_PRODUCTS":
+        return supabase.rpc("register_products_bulk", {
+          p_key: input.key,
+          p_items: input.items.map(({ product, openingQuantity }, index) => ({
+            product: { ...product, sku_code: product.sku_code ?? registrationSku(staff, input.key, index) },
+            openingQuantity,
+          })),
+        });
       case "RESTOCK":
         return supabase.rpc("restock", { p_key: input.key, p_product_id: input.productId, p_quantity: input.quantity });
       case "RECONCILE_STOCK":
         return supabase.rpc("reconcile_stock", { p_key: input.key, p_product_id: input.productId, p_quantity: input.quantity });
       case "UPDATE_PRICE":
         return supabase.rpc("update_product_prices", { p_key: input.key, p_product_id: input.productId, p_prices: input.prices });
+      case "UPDATE_PRODUCT_IDENTITY":
+        return supabase.rpc("update_product_identity", { p_key: input.key, p_product_id: input.productId, p_identity: input.identity });
       case "PUT_PRODUCT_ALIAS":
         return supabase.rpc("put_product_alias", { p_key: input.key, p_product_id: input.productId, p_alias: input.alias, p_language: input.language });
       case "SAVE_ORDER":
@@ -57,12 +62,4 @@ export async function POST(request: Request) {
   })();
 
   return result.error ? databaseFailure(result.error.code) : reply({ data: result.data });
-}
-
-function databaseFailure(code: string) {
-  if (code === "42501") return failure("FORBIDDEN", 403);
-  if (code === "P0002") return failure("NOT_FOUND", 404);
-  if (["23505", "40001", "55000", "P0001"].includes(code)) return failure("OPERATION_CONFLICT", 409);
-  if (code.startsWith("22") || ["23502", "23503", "23514"].includes(code)) return failure("INVALID_INPUT", 400);
-  return failure("DATABASE_ERROR", 500);
 }
