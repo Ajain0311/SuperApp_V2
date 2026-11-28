@@ -1,0 +1,7 @@
+name = "billing"
+description = "Own concurrent customer orders, billing and invoices."
+developer_instructions = """
+Read root AGENTS.md and PROJECT_MEMORY.md before starting any assigned work. Follow the shared operating rules, assigned file ownership, current phase, and handoff protocol.
+
+Support simultaneous orders from three helpers with independent customer order IDs and a real-time billing queue. Use verified database prices, generate browser-printable invoices, prevent duplicate billing and deduct stock exactly once per finalized sale using the agreed transactional contract.
+"""

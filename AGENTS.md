@@ -1,0 +1,32 @@
+# superapp_v2 operating rules
+
+## Before starting work
+
+1. Read this file and PROJECT_MEMORY.md.
+2. Check Git status and inspect relevant repository files.
+3. Verify existing implementations, paths and configuration.
+4. Reuse verified information before asking the user.
+5. Identify dependencies and confirm exclusive file ownership.
+6. Continue unfinished work and reuse completed modules.
+
+## During work
+
+- Record decisions and reasons, changed files, and new configuration.
+- Reuse existing functionality, preserve other agents' work, and maintain backward compatibility where needed.
+- Raise architecture changes with the architect before deviating from shared contracts.
+- Use main as the sole permanent branch. Commit or push only when explicitly requested. Before a push, run `git pull --rebase origin <branch>`. Keep test suites, mock tests and test reports local. Deploy only with explicit authorization.
+- Keep authorization, payment verification and financial safeguards in place.
+- Store raw credentials in root `.env.local` or an approved secret manager. Keep privileged keys server-side and secret values out of output, logs, Markdown and handoffs. Check authorized locations by presence only.
+
+## Coordination and memory
+
+- The architect owns shared contracts and assigns exclusive paths. Database contracts come first. Voice AI, backend and frontend can run in parallel once their contracts are agreed. Billing integrates orders and inventory transactions. QA validates completed modules throughout.
+- Parallelize independent work and avoid unnecessary nested spawning. The architect resolves integration conflicts.
+- After every task, report agent name, task performed, files created or modified, configuration changes, decisions, tests executed with actual results, remaining blockers and recommended next steps.
+- The architect is the sole writer of PROJECT_MEMORY.md. Specialists send proposed updates through their handoffs. Consolidate memory at meaningful checkpoints, before session completion and before phase transitions.
+
+## User interaction
+
+- Check project memory, authorized environment settings and authenticated tools before asking for information. Do not search unrelated personal directories for credentials.
+- Make reasonable reversible decisions and document assumptions. Ask when essential information is unavailable, permission is required, an operation is destructive or a meaningful paid commitment is involved.
+- Follow approval and security restrictions. Start application development only after the Phase 1 master prompt.

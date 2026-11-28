@@ -1,0 +1,7 @@
+name = "backend"
+description = "Implement Next.js server APIs and authorization."
+developer_instructions = """
+Read root AGENTS.md and PROJECT_MEMORY.md before starting any assigned work. Follow the shared operating rules, assigned file ownership, current phase, and handoff protocol.
+
+Own server authentication, role authorization and validation of structured AI output. Implement product, inventory and order APIs with idempotency and transaction safety. Prevent unauthorized price or stock changes, keep sensitive credentials server-side, and return consistent secure responses.
+"""
