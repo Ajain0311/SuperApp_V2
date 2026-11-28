@@ -5,7 +5,7 @@ import { actionLabels, buttonStyle, fieldStyle, InventoryActions, type Inventory
 import { operationError, productLabel, type InventoryData, type Product } from "@/components/inventory-model";
 import { Card } from "@/components/ui/card";
 
-const initialFilter = { q: "", category: "", lowStock: false, page: 1 };
+const initialFilter = { q: "", category: "", brand: "", lowStock: false, page: 1 };
 
 export function InventoryCatalogue({ revision }: { revision: number }) {
   const [filter, setFilter] = useState(initialFilter);
@@ -18,7 +18,7 @@ export function InventoryCatalogue({ revision }: { revision: number }) {
   useEffect(() => {
     const controller = new AbortController();
     const parameters = new URLSearchParams({
-      q: filter.q, category: filter.category,
+      q: filter.q, category: filter.category, brand: filter.brand,
       lowStock: String(filter.lowStock), page: String(filter.page),
     });
     async function load() {
@@ -42,7 +42,7 @@ export function InventoryCatalogue({ revision }: { revision: number }) {
     const values = new FormData(event.currentTarget);
     setLoading(true);
     setFilter({
-      q: String(values.get("q") || ""), category: String(values.get("category") || ""),
+      q: String(values.get("q") || ""), category: String(values.get("category") || ""), brand: String(values.get("brand") || ""),
       lowStock: values.has("lowStock"), page: 1,
     });
   }
@@ -66,6 +66,12 @@ export function InventoryCatalogue({ revision }: { revision: number }) {
             <select className={fieldStyle} name="category">
               <option value="">All categories</option>
               {data?.categories.map((category) => <option key={category}>{category}</option>)}
+            </select>
+          </label>
+          <label className="grid gap-1 text-sm">Brand
+            <select className={fieldStyle} name="brand">
+              <option value="">All brands</option>
+              {data?.brands.map((brand) => <option key={brand}>{brand}</option>)}
             </select>
           </label>
           <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="lowStock" /> Low stock only</label>

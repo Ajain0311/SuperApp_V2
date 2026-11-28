@@ -1,5 +1,5 @@
 /* global self, caches */
-const offlineCache = "superapp-public-offline-v1";
+const offlineCache = "superapp-public-offline-v2";
 const offlinePath = "/offline.html";
 
 self.addEventListener("install", (event) => {
@@ -21,7 +21,7 @@ self.addEventListener("fetch", (event) => {
   if (event.request.method !== "GET" || event.request.mode !== "navigate") return;
   if (new URL(event.request.url).origin !== self.location.origin) return;
 
-  event.respondWith(fetch(event.request).catch(async () =>
+  event.respondWith(fetch(event.request, { cache: "no-store" }).catch(async () =>
     (await caches.match(offlinePath, { cacheName: offlineCache })) ?? Response.error(),
   ));
 });

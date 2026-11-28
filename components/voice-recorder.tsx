@@ -1,13 +1,15 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { Mic, Square } from "lucide-react";
 
 const maxSeconds = 60;
 
-export function VoiceRecorder({ onAudio, onReset, disabled = false }: {
+export function VoiceRecorder({ onAudio, onReset, disabled = false, quick = false }: {
   onAudio: (audio: Blob, signal: AbortSignal) => Promise<void>;
   onReset?: () => void;
   disabled?: boolean;
+  quick?: boolean;
 }) {
   const [state, setState] = useState<"idle" | "permission" | "recording" | "stopping" | "processing">("idle");
   const [seconds, setSeconds] = useState(0);
@@ -54,7 +56,7 @@ export function VoiceRecorder({ onAudio, onReset, disabled = false }: {
     setPreview("");
     setSeconds(0);
     try {
-      const microphone = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const microphone = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1 } });
       if (controller.signal.aborted) {
         microphone.getTracks().forEach((track) => track.stop());
         return;
@@ -78,6 +80,10 @@ export function VoiceRecorder({ onAudio, onReset, disabled = false }: {
           previewUrl.current = URL.createObjectURL(recording);
           setPreview(previewUrl.current);
           setAudio(recording);
+          if (quick) {
+            void transcribe(recording);
+            return;
+          }
         } else setError("No audio was recorded. Try again.");
         setState("idle");
       };
@@ -112,14 +118,14 @@ export function VoiceRecorder({ onAudio, onReset, disabled = false }: {
     onReset?.();
   }
 
-  async function transcribe() {
-    if (!audio) return;
+  async function transcribe(recording = audio) {
+    if (!recording) return;
     const controller = new AbortController();
     request.current = controller;
     setState("processing");
     setError("");
     try {
-      await onAudio(audio, controller.signal);
+      await onAudio(recording, controller.signal);
     } catch (cause) {
       if (!controller.signal.aborted) setError(cause instanceof Error ? cause.message : "Could not process the recording. Try again.");
     } finally {
@@ -128,22 +134,28 @@ export function VoiceRecorder({ onAudio, onReset, disabled = false }: {
   }
 
   const button = "min-h-11 rounded-md border border-border px-4 py-2 text-sm font-semibold disabled:opacity-50";
+  const recordButton = quick ? `${button} inline-flex min-h-14 grow items-center justify-center gap-2 border-primary bg-primary px-5 text-base text-primary-foreground sm:grow-0` : button;
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-2">
         {state === "recording" ? <>
-          <button type="button" className={button} onClick={() => {
+          <button type="button" className={recordButton} onClick={() => {
             setState("stopping");
             recorder.current?.stop();
-          }}>Stop recording</button>
+          }}>{quick && <Square size={18} aria-hidden="true" />} Stop recording</button>
+          {quick && <span role="status" className="text-sm font-medium">Recording</span>}
           <span role="timer" className="tabular-nums">{seconds}s / {maxSeconds}s</span>
         </> : null}
-        {state === "idle" && <button type="button" className={button} disabled={disabled} onClick={() => void start()}>{audio ? "Record again" : "Start recording"}</button>}
+        {state === "idle" && <button type="button" className={recordButton} disabled={disabled} onClick={() => void start()}>
+          {quick && <Mic size={20} aria-hidden="true" />}{audio ? "Record again" : "Start recording"}
+        </button>}
         {state !== "idle" || audio ? <button type="button" className={button} disabled={disabled && state === "idle"} onClick={cancel}>Cancel</button> : null}
-        {state === "idle" && audio && <button type="button" className={`${button} bg-primary text-primary-foreground`} disabled={disabled} onClick={() => void transcribe()}>{error ? "Retry transcription" : "Transcribe"}</button>}
+        {state === "idle" && audio && !quick && <button type="button" className={`${button} bg-primary text-primary-foreground`} disabled={disabled} onClick={() => void transcribe()}>{error ? "Retry transcription" : "Transcribe"}</button>}
         {state === "permission" && <span role="status">Waiting for microphone permission…</span>}
-        {state === "processing" && <span role="status">Processing recording…</span>}
+        {state === "stopping" && <span role="status">Preparing audio…</span>}
+        {state === "processing" && <span role="status">Processing audio…</span>}
       </div>
+      {quick && state === "idle" && !disabled && !audio && !error && <p className="text-sm text-muted-foreground">Ready to record</p>}
       {audio && preview && <audio controls src={preview} className="max-w-full" aria-label="Recording preview" />}
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
     </div>

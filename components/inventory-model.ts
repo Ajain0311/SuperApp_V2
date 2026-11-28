@@ -38,6 +38,7 @@ export type InventoryData = {
     created_at: string;
   }[];
   categories: string[];
+  brands: string[];
   total: number;
   hasMore: boolean;
 };

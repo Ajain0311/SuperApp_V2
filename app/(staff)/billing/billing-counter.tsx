@@ -1,7 +1,10 @@
 "use client";
 
+import { storeTimeZone } from "@/lib/store-timezone";
+
 import Link from "next/link";
-import { useRef, useState, type FormEvent } from "react";
+import { Bell, BellOff, RefreshCw } from "lucide-react";
+import { useEffect, useEffectEvent, useRef, useState, type FormEvent } from "react";
 import { BillingError, formatInr, orderRequest, useOrderUpdates, type OrderStatus } from "@/lib/billing-client";
 import { createSupabaseBrowserClient } from "@/lib/supabase/browser";
 import type { Candidate } from "@/components/inventory-model";
@@ -23,11 +26,30 @@ type Invoice = { id: string; created_at: string; total: string; order_id: string
 type Item = { product_id: string; label: string; sellingUnit: string; quantity: string };
 type Action = Record<string, unknown> & { key: string; orderId: string | null; operation: string };
 
-const button = "rounded-lg border border-border px-3 py-2 text-sm font-semibold disabled:opacity-50";
+const button = "min-h-11 rounded-lg border border-border px-3 py-2 text-sm font-semibold disabled:opacity-50";
 const primary = `${button} bg-primary text-primary-foreground`;
 const field = "min-w-0 rounded-lg border border-input bg-card px-3 py-2";
 
-export function BillingCounter({ storeId, userId, isAdmin }: { storeId: string; userId: string; isAdmin: boolean }) {
+const statusLabels: Record<OrderStatus, string> = {
+  DRAFT: "Draft",
+  SUBMITTED: "Waiting",
+  PROCESSING: "In progress",
+  COMPLETED: "Completed",
+  CANCELLED: "Cancelled",
+};
+
+function shortId(id: string) {
+  return id.slice(0, 8).toUpperCase();
+}
+
+function waitingTime(timestamp: string, now: number) {
+  const minutes = Math.max(0, Math.floor((now - Date.parse(timestamp)) / 60_000));
+  if (minutes < 1) return "Just arrived";
+  if (minutes < 60) return `${minutes} min waiting`;
+  return `${Math.floor(minutes / 60)}h ${minutes % 60}m waiting`;
+}
+
+export function BillingCounter({ storeId, userId, isAdmin, timeZone }: { storeId: string; userId: string; isAdmin: boolean; timeZone: string }) {
   const [queue, setQueue] = useState<QueueOrder[]>([]);
   const [otherOrders, setOtherOrders] = useState<QueueOrder[]>([]);
   const [history, setHistory] = useState<Invoice[]>([]);
@@ -49,17 +71,23 @@ export function BillingCounter({ storeId, userId, isAdmin }: { storeId: string; 
   const [invoiceId, setInvoiceId] = useState("");
   const [pending, setPending] = useState<Action>();
   const [initialized, setInitialized] = useState(false);
+  const [clock, setClock] = useState(0);
+  const [newOrders, setNewOrders] = useState("");
+  const [searching, setSearching] = useState(false);
   const audio = useRef<AudioContext | null>(null);
   const previouslySeen = useRef<Set<string> | null>(null);
   const refreshSequence = useRef(0);
   const detailSequence = useRef(0);
   const searchSequence = useRef(0);
   const actionInFlight = useRef(false);
+  const signingOut = useRef(false);
+  const catalogueInput = useRef<HTMLInputElement>(null);
   const storageKey = `superapp:billing:${storeId}:${userId}`;
   const order = queue.find((entry) => entry.id === selected) ?? otherOrders.find((entry) => entry.id === selected);
   const ownsClaim = order?.status === "PROCESSING" && order.claimed_by === userId;
   const canRelease = order?.status === "PROCESSING" && (ownsClaim || isAdmin);
   const reviewed = review?.order_id === selected && review.version === order?.version;
+  const dateFormat = new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeStyle: "short", timeZone: storeTimeZone(timeZone) });
 
   function playNotification() {
     const context = audio.current;
@@ -75,6 +103,7 @@ export function BillingCounter({ storeId, userId, isAdmin }: { storeId: string; 
   }
 
   async function refresh(page = historyPage) {
+    if (signingOut.current) return;
     if (!initialized) {
       try {
         const saved = localStorage.getItem(storageKey);
@@ -103,15 +132,19 @@ export function BillingCounter({ storeId, userId, isAdmin }: { storeId: string; 
         .order("created_at", { ascending: false }).order("id").range(page * 50, page * 50 + 50),
       isAdmin ? ordersForStore().in("status", ["DRAFT", "CANCELLED"]).order("updated_at", { ascending: false }).limit(50) : null,
     ]);
-    if (sequence !== refreshSequence.current) return;
+    if (signingOut.current || sequence !== refreshSequence.current) return;
     setQueueLoading(false);
     if (orders.error || invoices.error || other?.error) {
       setQueueError("Could not refresh billing. Your current view is still available.");
       return;
     }
     const next = orders.data as QueueOrder[];
-    if (sound && previouslySeen.current && next.some((entry) => entry.status === "SUBMITTED" && !previouslySeen.current?.has(entry.id))) {
-      playNotification();
+    const arrivals = previouslySeen.current
+      ? next.filter((entry) => entry.status === "SUBMITTED" && !previouslySeen.current?.has(entry.id))
+      : [];
+    if (arrivals.length) {
+      setNewOrders(arrivals.length === 1 ? `New order #${shortId(arrivals[0].id)}` : `${arrivals.length} new orders`);
+      if (sound) playNotification();
     }
     previouslySeen.current = new Set(next.map((entry) => entry.id));
     setQueue(next);
@@ -127,9 +160,44 @@ export function BillingCounter({ storeId, userId, isAdmin }: { storeId: string; 
 
   useOrderUpdates(storeId, refresh);
 
+  const refreshFromKeyboard = useEffectEvent(() => void refresh());
+  useEffect(() => {
+    const updateClock = () => setClock(Date.now());
+    updateClock();
+    const interval = window.setInterval(updateClock, 15_000);
+    function onKey(event: KeyboardEvent) {
+      const target = event.target;
+      if (event.defaultPrevented || event.repeat || !event.altKey || event.ctrlKey || event.metaKey ||
+          (target instanceof HTMLElement && target.closest("input, textarea, select, [contenteditable]"))) return;
+      if (event.key.toLowerCase() === "r") {
+        event.preventDefault();
+        refreshFromKeyboard();
+      }
+      if (event.key === "/" && catalogueInput.current) {
+        event.preventDefault();
+        catalogueInput.current.focus();
+      }
+    }
+    window.addEventListener("keydown", onKey);
+    const stopPersisting = () => {
+      signingOut.current = true;
+      ++detailSequence.current;
+      ++searchSequence.current;
+      setPending(undefined);
+    };
+    window.addEventListener("superapp:sign-out", stopPersisting);
+    return () => {
+      window.clearInterval(interval);
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("superapp:sign-out", stopPersisting);
+    };
+  }, []);
+
   async function loadReview(id: string) {
     const sequence = ++detailSequence.current;
     ++searchSequence.current;
+    setSearching(false);
+    setMatches([]);
     setConfirmed(false);
     setEditing(false);
     setReview(undefined);
@@ -151,6 +219,7 @@ export function BillingCounter({ storeId, userId, isAdmin }: { storeId: string; 
 
   function select(entry: QueueOrder) {
     setSelected(entry.id);
+    setNewOrders("");
     setError("");
     setReason("");
     setMatches([]);
@@ -158,7 +227,7 @@ export function BillingCounter({ storeId, userId, isAdmin }: { storeId: string; 
   }
 
   async function act(action: Action) {
-    if (actionInFlight.current) return;
+    if (signingOut.current || actionInFlight.current) return;
     actionInFlight.current = true;
     setBusy(true);
     setError("");
@@ -166,6 +235,7 @@ export function BillingCounter({ storeId, userId, isAdmin }: { storeId: string; 
       localStorage.setItem(storageKey, JSON.stringify(action));
       setPending(action);
       const result = await orderRequest<{ invoice_id?: string }>(action);
+      if (signingOut.current) return;
       localStorage.removeItem(storageKey);
       setPending(undefined);
       if (result.invoice_id) setInvoiceId(result.invoice_id);
@@ -176,6 +246,7 @@ export function BillingCounter({ storeId, userId, isAdmin }: { storeId: string; 
         await loadReview(action.orderId);
       }
     } catch (cause) {
+      if (signingOut.current) return;
       setError(cause instanceof BillingError ? cause.message : "This browser could not store or clear the pending billing action.");
       if (cause instanceof BillingError && !cause.uncertain) {
         localStorage.removeItem(storageKey);
@@ -200,6 +271,7 @@ export function BillingCounter({ storeId, userId, isAdmin }: { storeId: string; 
     const sequence = ++searchSequence.current;
     setError("");
     setMatches([]);
+    setSearching(true);
     try {
       const results = await orderRequest<Candidate[]>({ query: query.trim() });
       if (sequence !== searchSequence.current) return;
@@ -207,16 +279,20 @@ export function BillingCounter({ storeId, userId, isAdmin }: { storeId: string; 
       if (!results.length) setError("No matching products found.");
     } catch (cause) {
       if (sequence === searchSequence.current) setError((cause as Error).message);
+    } finally {
+      if (sequence === searchSequence.current) setSearching(false);
     }
   }
 
   return (
     <div className="space-y-6">
       <header className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-3xl font-semibold">Billing counter</h1>
-        <div className="flex gap-2">
-          <button className={button} onClick={() => void refresh()}>Refresh queue</button>
-          <button className={button} aria-pressed={sound} onClick={async () => {
+        <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Billing counter</h1>
+        <div className="flex flex-wrap gap-2">
+          <button className={`${button} inline-flex items-center gap-2`} aria-keyshortcuts="Alt+R" title="Refresh queue (Alt+R)" onClick={() => void refresh()}>
+            <RefreshCw className="size-4" aria-hidden /> Refresh queue
+          </button>
+          <button className={`${button} inline-flex items-center gap-2`} aria-pressed={sound} onClick={async () => {
             if (sound) { setSound(false); return; }
             try {
               audio.current ??= new AudioContext();
@@ -224,7 +300,7 @@ export function BillingCounter({ storeId, userId, isAdmin }: { storeId: string; 
               setSound(true);
               playNotification();
             } catch { setError("Notification sound is unavailable."); }
-          }}>{sound ? "Mute new orders" : "Enable order sound"}</button>
+          }}>{sound ? <BellOff className="size-4" aria-hidden /> : <Bell className="size-4" aria-hidden />}{sound ? "Mute new orders" : "Enable order sound"}</button>
         </div>
       </header>
       {queueError && <p role="status" className="text-destructive">{queueError}</p>}
@@ -233,30 +309,38 @@ export function BillingCounter({ storeId, userId, isAdmin }: { storeId: string; 
         <p>A billing action is pending. Retry it with its original request ID.</p>
         <button className={primary} disabled={busy} onClick={() => void act(pending)}>Retry action</button>
       </div>}
-      {invoiceId && <Link className={primary} href={`/billing/invoices/${invoiceId}`}>Open finalized invoice</Link>}
-      <div className="grid gap-5 lg:grid-cols-[1fr_1.5fr]">
-        <section className="rounded-xl border border-border bg-card p-4">
-          <h2 className="mb-3 text-lg font-semibold">Incoming orders</h2>
+      {invoiceId && <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-emerald-300 bg-emerald-50 p-3 text-emerald-950">
+        <span>Invoice #{shortId(invoiceId)} finalized.</span>
+        <Link className={primary} href={`/billing/invoices/${invoiceId}`}>Open and print invoice</Link>
+      </div>}
+      <div className="grid items-start gap-4 lg:grid-cols-[minmax(15rem,1fr)_minmax(0,2fr)] xl:grid-cols-[minmax(15rem,1fr)_minmax(0,2fr)_minmax(15rem,1fr)]">
+        <section id="queue" className="scroll-mt-24 rounded-xl border border-border bg-card p-4">
+          <h2 className="mb-3 text-lg font-semibold">Incoming orders <span className="ml-1 text-sm font-normal text-muted-foreground">{queue.length}</span></h2>
+          <p role="status" className={newOrders ? "mb-3 rounded-md bg-secondary px-2 py-1 text-sm font-semibold" : "sr-only"}>{newOrders}</p>
           {queueLoading && <p role="status" className="text-muted-foreground">Loading orders…</p>}
           {!queueLoading && !queueError && !queue.length && <p className="text-muted-foreground">No orders waiting for billing.</p>}
-          <ul className="space-y-2">
+          <ul className="space-y-2 lg:max-h-[65vh] lg:overflow-y-auto">
             {queue.map((entry) => <li key={entry.id}>
               <button type="button" aria-pressed={selected === entry.id} disabled={busy || !!pending}
                 className="w-full rounded-lg border border-border p-3 text-left aria-pressed:bg-secondary disabled:opacity-60"
                 onClick={() => select(entry)}>
-                <span className="block font-semibold">Order {entry.id} · {entry.helper_name}</span>
-                <span className="block text-sm text-muted-foreground">
-                  {entry.submitted_at && new Date(entry.submitted_at).toLocaleString("en-IN")} · {entry.item_count} products · {formatInr(entry.estimated_total)} estimated
+                <span className="flex flex-wrap items-center justify-between gap-x-2 font-semibold">
+                  <span title={entry.id}>#{shortId(entry.id)}</span><span>{formatInr(entry.estimated_total)}</span>
                 </span>
-                <span className="text-sm">{entry.status}{entry.claimed_by === userId ? " · Claimed by you" : ""}</span>
+                <span className="block break-words text-sm">{entry.helper_name} · {entry.item_count} {entry.item_count === 1 ? "product" : "products"}</span>
+                <span className="mt-1 block text-xs text-muted-foreground">
+                  {statusLabels[entry.status]}{entry.claimed_by === userId ? " · Claimed by you" : ""}
+                  {entry.submitted_at && clock > 0 && <span title={dateFormat.format(new Date(entry.submitted_at))}> · {waitingTime(entry.submitted_at, clock)}</span>}
+                </span>
               </button>
             </li>)}
           </ul>
         </section>
-        <section className="space-y-3 rounded-xl border border-border bg-card p-4">
+        <section className="min-w-0 space-y-3 rounded-xl border border-border bg-card p-4">
           <h2 className="text-lg font-semibold">Order review</h2>
           {!order && <p className="text-muted-foreground">Select an incoming order to review it.</p>}
           {order && <>
+            <p className="break-words text-sm text-muted-foreground">Order <span title={order.id}>#{shortId(order.id)}</span> · {order.helper_name} · {statusLabels[order.status]}</p>
             <div className="flex flex-wrap gap-2">
               {order.status === "SUBMITTED" && <button className={primary} disabled={busy || !!pending} onClick={() => transition("CLAIM")}>Claim order</button>}
               {canRelease && <button className={button} disabled={busy || !!pending} onClick={() => transition("RELEASE")}>Release order</button>}
@@ -265,28 +349,46 @@ export function BillingCounter({ storeId, userId, isAdmin }: { storeId: string; 
             {reviewLoading && <p role="status" className="text-muted-foreground">Loading order details…</p>}
             {!reviewLoading && !reviewed && <p className="text-muted-foreground">Load current order details before billing.</p>}
             {reviewed && review && <>
-              {review.price_changed && <p role="status" className="rounded-lg bg-muted p-3">One or more catalogue prices differ from the submitted prices.</p>}
-              <ul className="divide-y divide-border">
-                {editing ? items.map((item, index) => <li className="flex flex-wrap items-center gap-2 py-2" key={item.product_id}>
-                  <span className="grow">{item.label}</span>
-                  <input aria-label={`Quantity for ${item.label}`} className={`${field} w-24`} inputMode={item.sellingUnit === "pc" ? "numeric" : "decimal"}
-                    value={item.quantity} onChange={(event) => setItems(items.map((line, i) => i === index ? { ...line, quantity: event.target.value } : line))} />
-                  <span>{item.sellingUnit}</span>
-                  <button className={button} onClick={() => setItems(items.filter((line) => line.product_id !== item.product_id))}>Remove</button>
-                </li>) : review.items.map((item) => <li className="py-2" key={item.product_id}>
-                  <div className="font-medium">{[item.brand, item.product_name, item.variant, item.sku_code].filter(Boolean).join(" · ")}</div>
-                  <div>{item.quantity} {item.selling_unit} × {formatInr(item.unit_price)} = {formatInr(item.line_total)}</div>
-                  {item.submitted_unit_price != null && formatInr(item.submitted_unit_price) !== formatInr(item.unit_price) &&
-                    <div className="text-sm">Submitted at {formatInr(item.submitted_unit_price)} per {item.selling_unit}</div>}
-                  <div className={item.available ? "text-sm text-muted-foreground" : "text-sm text-destructive"}>
-                    {item.available ? "Available stock" : "Unavailable or insufficient stock"} · {item.stock_quantity} {item.selling_unit}
-                  </div>
-                </li>)}
-              </ul>
+              {review.price_changed && <p role="status" className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">Catalogue pricing changed since submission. Check the current prices before billing.</p>}
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-sm">
+                  <thead className="border-b border-border text-muted-foreground">
+                    <tr>
+                      <th scope="col" className="px-2 py-2">Product</th>
+                      <th scope="col" className="px-2 py-2">Qty</th>
+                      <th scope="col" className="px-2 py-2 text-right">{editing ? "Actions" : "Total"}</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border">
+                    {editing ? items.map((item) => <tr key={item.product_id}>
+                      <td className="px-2 py-2 font-medium">{item.label}</td>
+                      <td className="px-2 py-2">
+                        <input aria-label={`Quantity for ${item.label}`} className={`${field} w-20`} inputMode={item.sellingUnit === "pc" ? "numeric" : "decimal"}
+                          value={item.quantity} onChange={(event) => setItems(items.map((line) => line.product_id === item.product_id ? { ...line, quantity: event.target.value } : line))} />
+                        <span className="ml-1">{item.sellingUnit}</span>
+                      </td>
+                      <td className="px-2 py-2 text-right"><button className={button} onClick={() => setItems(items.filter((line) => line.product_id !== item.product_id))}>Remove</button></td>
+                    </tr>) : review.items.map((item) => <tr key={item.product_id}>
+                      <td className="px-2 py-2">
+                        <div className="break-words font-medium">{[item.brand, item.product_name, item.variant].filter(Boolean).join(" · ")}</div>
+                        <div className="break-all text-xs text-muted-foreground">{item.sku_code}</div>
+                        {!item.available && <div className="mt-1 text-xs font-medium text-destructive">Stock unavailable or insufficient ({item.stock_quantity} {item.selling_unit})</div>}
+                      </td>
+                      <td className="px-2 py-2">{item.quantity} {item.selling_unit}</td>
+                      <td className="px-2 py-2 text-right">
+                        <div className="font-semibold">{formatInr(item.line_total)}</div>
+                        <div className="text-xs text-muted-foreground">{formatInr(item.unit_price)} / {item.selling_unit}</div>
+                        {item.submitted_unit_price != null && formatInr(item.submitted_unit_price) !== formatInr(item.unit_price) &&
+                          <div className="text-xs text-amber-800">Was {formatInr(item.submitted_unit_price)}</div>}
+                      </td>
+                    </tr>)}
+                  </tbody>
+                </table>
+              </div>
               {editing ? <>
                 <form className="flex flex-wrap gap-2" onSubmit={search}>
-                  <input className={field} aria-label="Search catalogue" value={query} onChange={(event) => setQuery(event.target.value)} required />
-                  <button className={button}>Search catalogue</button>
+                  <input ref={catalogueInput} className={`${field} grow`} aria-label="Search catalogue" aria-keyshortcuts="Alt+/" placeholder="Product name or SKU" value={query} onChange={(event) => setQuery(event.target.value)} required />
+                  <button disabled={searching || !query.trim()} className={button}>{searching ? "Searching…" : "Search catalogue"}</button>
                 </form>
                 {matches.map((match) => <button className={`${button} mr-2`} key={match.product_id}
                   disabled={items.some((item) => item.product_id === match.product_id)}
@@ -299,18 +401,8 @@ export function BillingCounter({ storeId, userId, isAdmin }: { storeId: string; 
                   })}>Save changes</button>
                   <button className={button} onClick={() => void loadReview(order.id)}>Discard changes</button>
                 </div>
-              </> : <>
-                <p>Subtotal {formatInr(review.subtotal)} · Configured tax {formatInr(review.tax_total)}</p>
-                <p className="font-semibold">Total {formatInr(review.total)}</p>
-                <p className="text-sm text-muted-foreground">Catalogue prices {review.prices_include_tax ? "include" : "exclude"} configured taxes.</p>
-                {ownsClaim && <div className="space-y-3">
-                  <button className={button} disabled={busy || !!pending} onClick={() => { setEditing(true); setConfirmed(false); }}>Edit products</button>
-                  <label className="flex gap-2"><input type="checkbox" checked={confirmed} onChange={(event) => setConfirmed(event.target.checked)} /> Confirm current prices and total</label>
-                  <button className={primary} disabled={busy || !!pending || !confirmed || !review.items.length || review.items.some((item) => !item.available)}
-                    onClick={() => void act({ operation: "FINALIZE_INVOICE", key: crypto.randomUUID(), orderId: order.id,
-                      expectedVersion: review.version, priceToken: review.price_token })}>Finalize invoice</button>
-                </div>}
-              </>}
+              </> : ownsClaim && <button className={button} disabled={busy || !!pending}
+                onClick={() => { setEditing(true); setConfirmed(false); }}>Edit products</button>}
             </>}
             {(canRelease || order.status === "SUBMITTED" || (isAdmin && order.status === "DRAFT")) && <form className="flex flex-wrap gap-2 border-t border-border pt-3"
               onSubmit={(event) => { event.preventDefault(); transition("CANCEL"); }}>
@@ -319,6 +411,24 @@ export function BillingCounter({ storeId, userId, isAdmin }: { storeId: string; 
             </form>}
           </>}
         </section>
+        <aside className="space-y-3 rounded-xl border border-border bg-card p-4 lg:col-start-2 xl:col-start-auto xl:sticky xl:top-6">
+          <h2 className="text-lg font-semibold">Bill summary</h2>
+          {!reviewed || !review || !order ? <p className="text-sm text-muted-foreground">Select an order to see its total.</p> : <>
+            <dl className="space-y-2 text-sm">
+              <div className="flex justify-between gap-2"><dt>Subtotal</dt><dd>{formatInr(review.subtotal)}</dd></div>
+              <div className="flex justify-between gap-2"><dt>Tax</dt><dd>{formatInr(review.tax_total)}</dd></div>
+              <div className="flex flex-wrap justify-between gap-2 border-t border-border pt-2 text-lg font-semibold"><dt>Total</dt><dd>{formatInr(review.total)}</dd></div>
+            </dl>
+            <p className="text-xs text-muted-foreground">Catalogue prices {review.prices_include_tax ? "include" : "exclude"} configured taxes.</p>
+            {editing && <p className="text-sm text-muted-foreground">Save item changes to update the total.</p>}
+            {ownsClaim && !editing && <div className="space-y-2">
+              <label className="flex min-h-11 items-center gap-2 text-sm"><input type="checkbox" checked={confirmed} onChange={(event) => setConfirmed(event.target.checked)} /> Confirm current prices and total</label>
+              <button className={`${primary} w-full`} disabled={busy || !!pending || !confirmed || !review.items.length || review.items.some((item) => !item.available)}
+                onClick={() => void act({ operation: "FINALIZE_INVOICE", key: crypto.randomUUID(), orderId: order.id,
+                  expectedVersion: review.version, priceToken: review.price_token })}>Finalize invoice</button>
+            </div>}
+          </>}
+        </aside>
       </div>
       {isAdmin && <section className="rounded-xl border border-border bg-card p-4">
         <h2 className="mb-3 text-lg font-semibold">Recent drafts and cancellations</h2>
@@ -330,13 +440,13 @@ export function BillingCounter({ storeId, userId, isAdmin }: { storeId: string; 
           </li>)}
         </ul>
       </section>}
-      <section className="rounded-xl border border-border bg-card p-4">
+      <section id="invoices" className="scroll-mt-24 rounded-xl border border-border bg-card p-4">
         <h2 className="mb-3 text-lg font-semibold">Completed invoices</h2>
         {!history.length && <p className="text-muted-foreground">No completed invoices.</p>}
         <ul className="divide-y divide-border">
           {history.slice(0, 50).map((invoice) => <li key={invoice.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
-            <span>Invoice {invoice.id} · {new Date(invoice.created_at).toLocaleString("en-IN")} · {formatInr(invoice.total)} · Order {invoice.order_id}</span>
-            <Link className={button} href={`/billing/invoices/${invoice.id}`}>Open invoice</Link>
+            <span><strong title={invoice.id}>Invoice #{shortId(invoice.id)}</strong> · {dateFormat.format(new Date(invoice.created_at))} · {formatInr(invoice.total)} · Order #{shortId(invoice.order_id)}</span>
+            <Link className={`${button} inline-flex items-center`} href={`/billing/invoices/${invoice.id}`}>Open invoice</Link>
           </li>)}
         </ul>
         <div className="mt-3 flex gap-2">

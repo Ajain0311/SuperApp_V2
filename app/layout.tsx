@@ -4,14 +4,14 @@ import { InstallApp } from "@/components/install-app";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: { default: "SuperApp", template: "%s | SuperApp" },
+  title: { default: "SuperApp V2", template: "%s | SuperApp V2" },
   description: "Inventory and billing for your shop.",
   manifest: "/manifest.webmanifest",
-  appleWebApp: { capable: true, title: "SuperApp" },
+  appleWebApp: { capable: true, title: "SuperApp V2" },
   icons: { icon: "/icons/icon-192.png", apple: "/icons/icon-192.png" },
 };
 
-export const viewport: Viewport = { themeColor: "#18382c" };
+export const viewport: Viewport = { themeColor: "#1747a6", width: "device-width", initialScale: 1 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (

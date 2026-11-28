@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
+import { Printer } from "lucide-react";
 
 function print(format: "thermal" | "standard") {
   const previous = document.getElementById("invoice-paper-size");
@@ -14,13 +15,17 @@ function print(format: "thermal" | "standard") {
   window.print();
 }
 
-export function PrintInvoice() {
+export function PrintInvoice({ defaultFormat }: { defaultFormat: "thermal" | "standard" }) {
   useEffect(() => () => {
     document.getElementById("invoice-paper-size")?.remove();
     delete document.body.dataset.invoicePrint;
   }, []);
+  const otherFormat = defaultFormat === "thermal" ? "standard" : "thermal";
+  const label = { thermal: "Print 80 mm receipt", standard: "Print A4 invoice" };
   return <>
-    <button className="rounded-lg bg-primary px-3 py-2 text-primary-foreground" onClick={() => print("thermal")}>Print 80 mm receipt</button>
-    <button className="rounded-lg border border-border px-3 py-2" onClick={() => print("standard")}>Print A4 invoice</button>
+    <button className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-primary px-3 py-2 font-semibold text-primary-foreground" onClick={() => print(defaultFormat)}>
+      <Printer className="size-4" aria-hidden />{label[defaultFormat]}
+    </button>
+    <button className="min-h-11 rounded-lg border border-border px-3 py-2 font-semibold" onClick={() => print(otherFormat)}>{label[otherFormat]}</button>
   </>;
 }

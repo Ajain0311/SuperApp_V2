@@ -2,6 +2,7 @@ import { useState } from "react";
 import { VoiceRecorder } from "@/components/voice-recorder";
 import { operationError, productLabel, type Candidate, type VoicePreview } from "@/components/inventory-model";
 import { Card } from "@/components/ui/card";
+import { formatInr } from "@/lib/billing-money";
 import { normalizeVoiceOrderQuantity } from "@/lib/voice-order-quantity";
 import type { voiceOrderAction } from "@/lib/voice-contract";
 
@@ -34,8 +35,16 @@ type Correction = {
 
 const inputClass = "min-h-11 rounded-md border bg-background px-2 py-1";
 
-export function HelperVoicePreview({ onApply }: {
+function stockLabel(product: VoiceOrderProduct) {
+  if (product.quantity_on_hand === null) return "Stock unavailable";
+  if (Number(product.quantity_on_hand) === 0) return "Out of stock";
+  return `${product.quantity_on_hand} ${product.selling_unit} available`;
+}
+
+export function HelperVoicePreview({ onApply, offline = false, onManual }: {
   onApply: (changes: VoiceOrderChange[]) => string | undefined | void;
+  offline?: boolean;
+  onManual: () => void;
 }) {
   const [language, setLanguage] = useState("hinglish");
   const [preview, setPreview] = useState<OrderPreview | null>(null);
@@ -43,8 +52,17 @@ export function HelperVoicePreview({ onApply }: {
   const [transcript, setTranscript] = useState("");
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [recognizing, setRecognizing] = useState(false);
+  const [recordingId, setRecordingId] = useState(0);
 
   const wrongMode = !!preview?.extraction.spoken_mode && preview.extraction.spoken_mode !== "CREATE_ORDER";
+  const chosen = corrections.filter((item) => !item.skipped);
+  const clarificationNeeded = corrections.some((item, index) => {
+    if (item.skipped) return false;
+    const product = preview?.matches[index]?.candidates.find((candidate) => candidate.product_id === item.productId);
+    return !product || !item.action || (item.action !== "REMOVE" &&
+      !normalizeVoiceOrderQuantity(item.quantity.trim(), product.selling_unit, product.selling_unit));
+  });
 
   function clearPreview() {
     setPreview(null);
@@ -52,10 +70,12 @@ export function HelperVoicePreview({ onApply }: {
     setTranscript("");
     setError("");
     setNotice("");
+    setRecognizing(false);
   }
 
   async function previewAudio(audio: Blob, signal: AbortSignal) {
     clearPreview();
+    setRecognizing(true);
     const form = new FormData();
     const extension = audio.type.includes("mp4") ? "mp4" : audio.type.includes("ogg") ? "ogg" : "webm";
     form.set("audio", audio, `order.${extension}`);
@@ -94,6 +114,8 @@ export function HelperVoicePreview({ onApply }: {
       if (signal.aborted) return;
       setError(timeout.aborted ? "Voice processing timed out. Try again or add products manually."
         : "Could not load the voice preview. Try again or add products manually.");
+    } finally {
+      if (!signal.aborted) setRecognizing(false);
     }
   }
 
@@ -130,26 +152,47 @@ export function HelperVoicePreview({ onApply }: {
       return;
     }
     clearPreview();
+    setRecordingId((id) => id + 1);
     setNotice("Voice changes applied to this draft.");
   }
 
   return (
     <Card className="space-y-4 p-4">
-      <h2 className="text-lg font-semibold">Edit this draft by voice</h2>
-      <label className="flex flex-wrap items-center gap-2 text-sm">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="text-lg font-semibold">Add products by voice</h2>
+        <label className="flex flex-wrap items-center gap-2 text-sm">
         Recording language
         <select value={language} onChange={(event) => setLanguage(event.target.value)} className={inputClass}>
           <option value="hinglish">Hinglish</option>
           <option value="hi">Hindi</option>
           <option value="en">English</option>
         </select>
-      </label>
-      <VoiceRecorder onAudio={previewAudio} onReset={clearPreview} />
-      {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-      {notice && <p role="status" className="text-sm">{notice}</p>}
-      {transcript && <p className="whitespace-pre-wrap text-sm">{transcript}</p>}
-      {wrongMode && <p role="alert" className="text-sm">This sounds like a different operation. Record changes for this customer order.</p>}
-      {preview?.extraction.items.length === 0 && <p className="text-sm">No products were recognized.</p>}
+        </label>
+      </div>
+      {language === "en"
+        ? <p className="text-sm text-muted-foreground">Say the product, pack size and quantity. For example, “Two 500 g packs of atta.”</p>
+        : <p className="text-sm text-muted-foreground" lang={language === "hi" ? "hi" : "hi-Latn"}>
+          {language === "hi" ? "नाम, पैक का आकार और मात्रा बोलें। जैसे, ‘500 ग्राम आटे के दो पैकेट।’" : "Product ka naam, pack size aur quantity boliye. Jaise, “500 gram atta ke do packets.”"}
+        </p>}
+      {offline && <p className="text-sm text-muted-foreground">Reconnect to send a recording.</p>}
+      <VoiceRecorder key={recordingId} onAudio={previewAudio} onReset={clearPreview} disabled={offline} quick />
+      {recognizing && <p className="text-sm text-muted-foreground">Identifying products from your recording.</p>}
+      {error && <div className="space-y-2">
+        <p role="alert" className="text-sm text-destructive">{error}</p>
+        <button className="min-h-11 rounded-md border px-3 text-sm font-semibold" type="button" onClick={onManual}>Find products manually</button>
+      </div>}
+      {notice && <p role="status" className="rounded-lg bg-emerald-50 p-3 text-sm font-medium text-emerald-950">{notice}</p>}
+      {transcript && <div className="rounded-lg bg-muted p-3">
+        <h3 className="text-sm font-semibold">What we heard</h3>
+        <p className="mt-1 whitespace-pre-wrap text-sm">{transcript}</p>
+      </div>}
+      {wrongMode && <p role="alert" className="text-sm">This sounds like a different task. Record changes for this customer order.</p>}
+      {preview?.extraction.items.length === 0 && <p role="status" className="text-sm">No products were recognized. Try another recording or find products manually.</p>}
+      {!wrongMode && chosen.length > 0 && (
+        <p role="status" className={`rounded-lg p-3 text-sm font-semibold ${clarificationNeeded ? "bg-amber-50 text-amber-950" : "bg-blue-50 text-blue-950"}`}>
+          {clarificationNeeded ? "Check the product choices, actions and quantities below." : "Ready to add to this draft."}
+        </p>
+      )}
       {!wrongMode && preview?.extraction.items.map((item, index) => {
         const match = preview.matches[index];
         const correction = corrections[index];
@@ -165,24 +208,23 @@ export function HelperVoicePreview({ onApply }: {
             {!correction.skipped && (
               <>
                 {match?.candidates.length ? (
-                  <label className="grid gap-1 text-sm">Product variant
-                    <select className={inputClass} value={correction.productId} onChange={(event) => {
-                      const selected = match.candidates.find((candidate) => candidate.product_id === event.target.value);
-                      updateCorrection(index, {
-                        productId: selected?.product_id ?? "",
-                        quantity: selected ? normalizeVoiceOrderQuantity(item.quantity, item.quantity_unit, selected.selling_unit) : "",
-                      });
-                    }}>
-                      <option value="">Choose the exact SKU</option>
-                      {match.candidates.map((candidate) => (
-                        <option key={candidate.product_id} value={candidate.product_id}>{productLabel(candidate)} ({candidate.sku_code})</option>
-                      ))}
-                    </select>
-                  </label>
+                  <fieldset className="space-y-1">
+                    <legend className="mb-1 text-sm font-medium">Product variant</legend>
+                    {match.candidates.map((candidate) => (
+                      <label key={candidate.product_id} className="flex min-h-11 items-center gap-3 rounded-md border p-2 text-sm has-checked:border-primary has-checked:bg-accent">
+                        <input type="radio" name={`variant-${index}`} checked={candidate.product_id === correction.productId}
+                          onChange={() => updateCorrection(index, {
+                            productId: candidate.product_id,
+                            quantity: normalizeVoiceOrderQuantity(item.quantity, item.quantity_unit, candidate.selling_unit),
+                          })} />
+                        <span className="min-w-0">
+                          <span className="block font-medium">{productLabel(candidate)}</span>
+                          <span className="block break-words text-muted-foreground">{candidate.sku_code} · {formatInr(candidate.selling_price)} per {candidate.selling_unit} · {stockLabel(candidate)}</span>
+                        </span>
+                      </label>
+                    ))}
+                  </fieldset>
                 ) : <p className="text-sm">No matching product. Skip this line and search the catalogue manually.</p>}
-                {product && <p className="text-sm">Price ₹{product.selling_price} per {product.selling_unit}
-                  {product.quantity_on_hand !== null && Number(product.quantity_on_hand) === 0 && " · Out of stock"}
-                </p>}
                 <label className="grid gap-1 text-sm">Action
                   <select className={inputClass} value={correction.action} onChange={(event) => updateCorrection(index, { action: event.target.value as Correction["action"] })}>
                     <option value="">Choose an action</option>
@@ -200,8 +242,9 @@ export function HelperVoicePreview({ onApply }: {
           </div>
         );
       })}
-      {!wrongMode && corrections.some((correction) => !correction.skipped) &&
-        <button className="min-h-11 rounded-md border px-4 py-2 text-sm font-semibold" type="button" onClick={applyChanges}>
+      {!wrongMode && chosen.length > 0 &&
+        <button className="min-h-12 w-full rounded-md bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground disabled:opacity-50 sm:w-auto"
+          type="button" disabled={clarificationNeeded} onClick={applyChanges}>
           Apply changes to draft
         </button>}
     </Card>

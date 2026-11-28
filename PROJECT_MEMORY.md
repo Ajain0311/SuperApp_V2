@@ -14,7 +14,7 @@ Build a single-shop voice-first inventory and billing PWA. The target is a funct
 
 ## Current development phase
 
-Phase 3 implements local multi-helper billing. Phase 2 is on GitHub main at `0e5300e`. The three Phase 3 migrations are verified locally and await hosted application and smoke testing.
+Phase 4 adds the local pilot experience on top of Phase 3, which was pushed to GitHub main at `69e395b`. Phase 4 remains in the working tree.
 
 ## Technology stack
 
@@ -38,7 +38,7 @@ Git 2.53.0.windows.2, Codex CLI 0.172.0, Node.js 24.14.1, npm 11.11.0 and Python
 
 ## Repository and branch information
 
-Project name is `superapp_v2`. Existing GitHub repository is `Ajain0311/SuperApp_V2`. The sole remote branch and default are `main`. Local `main` tracks `origin/main`. Phase 0 is commit `e89ae1d`, Phase 1 is `7241dce`, and Phase 2 is `0e5300e`. Phase 3 is in the working tree.
+Project name is `superapp_v2`. Existing GitHub repository is `Ajain0311/SuperApp_V2`. The sole remote branch and default are `main`. Local `main` tracks `origin/main`. Phase 0 is commit `e89ae1d`, Phase 1 is `7241dce`, Phase 2 is `0e5300e`, and Phase 3 is `69e395b`.
 
 ## Agent registry and file ownership map
 
@@ -118,7 +118,7 @@ None.
 
 ## Pending tasks
 
-Verify the Phase 3 migrations and workflows on the authorized development environment. CSV import remains deferred.
+Verify the Phase 3 and Phase 4 migrations and workflows on the authorized development environment. CSV import remains deferred.
 
 ## Known bugs and failed approaches
 
@@ -154,9 +154,26 @@ Use only `main`, preserve existing work, avoid unnecessary scaffolding, and favo
 
 ## Next recommended action
 
-Restore the authorized development configuration and run a three-helper, one-biller hosted smoke test before advancing to Phase 4. Phase 3 has no commit, push or deployment.
+Restore the authorized development configuration and run a three-helper, one-biller hosted smoke test before the Phase 5 pilot deployment.
 
 ## Timestamped session history
+
+### Phase 4 pilot integration
+
+- Architect integrated the blue retail theme, scoped role navigation, sign-out storage cleanup, online status, and PWA install guidance. The service worker caches only `public/offline.html`. The app manifest uses standalone mode and existing 192 px and 512 px icons.
+- Signing out with a pending order request requires confirmation before clearing the retry copy. Store settings validate time zones in both the application and database, and views fall back to Asia/Kolkata for values the browser cannot display.
+- Frontend improved helper draft, product search, and voice controls. Billing refined the billing queue and invoice printing. Database implemented the scoped settings and owner metrics migration. Backend reviewed authorization and local recovery. Voice AI verified the provider and matching route with mocks. QA/DevOps ran isolated database and browser checks.
+- `/admin/dashboard` shows exact daily INR totals in the configured store timezone, pending orders, catalogue counts and recent activity. `/admin/settings` saves store name, contact, address, optional GSTIN, invoice text, timezone and default print format. INR is the supported currency. New invoices snapshot the settings.
+- `20261128000700_store_settings.sql` adds the settings and dashboard RPCs. `20261128000800_inventory_brand_filter.sql` adds paginated admin catalogue brand filtering. Apply both after the Phase 3 migrations.
+- Voice preview reports separate voice and product matching durations through its `Server-Timing` header. Signed-in hosted latency and actual provider latency remain unmeasured.
+- Thirteen mocked voice assertions passed for timing, ambiguous SKU selection, catalogue pricing, missing credentials, rate limits and timeouts. Live provider and voice restocking browser checks remain open.
+- TypeScript, ESLint, production build and diff checks passed. PGlite applied all eight migrations and verified store settings authorization, dashboard totals, brand filters and invoice snapshot preservation. Native PostgreSQL passed simultaneous helper submissions, competing claims, concurrent replay, stock contention and rollback, and logical publication events.
+- An additional isolated database fixture verified admin registration, duplicate registration preserving original price and stock, restock replay, helper restock denial, and ambiguous package matching.
+- Playwright with an isolated Supabase fixture passed sign-in, role redirects and logout for five simultaneous sessions. Three helpers submitted independent orders after simulated microphone denial and manual variant selection. The biller received all three via simulated Realtime, claimed and finalized one, and triggered both print formats without another mutation.
+- Production Chromium smoke passed at 390×844, 820×1180 and 1440×900. It verified protected redirects, the manifest and icon dimensions, service worker control, public-only offline caching and reconnect. Chrome's persistent profile reported zero installability errors.
+- Playwright also verified that a helper can edit a draft offline, reload after reconnect and send it explicitly without an offline mutation. A single mocked local development search took 886 ms. The offline draft screenshot is `mobile-helper-offline.png`.
+- Screenshots and local QA scripts are ignored under `node_modules/.phase3-db-qa/phase4-screens/`. The helper basket, bill review, invoice, admin dashboard and settings were captured. Cold concurrent Next.js development compilation and mock product search took 7,556–7,612 ms from search to visible results. Production search throughput was not measured.
+- Phase 4 has no commit or deployment. The authorized `.env.local` was absent at integration. Hosted migration and pilot validation require the approved environment. Android and iOS home screen installation, physical microphone use and thermal printing still require real devices.
 
 ### Latest hosted setup
 

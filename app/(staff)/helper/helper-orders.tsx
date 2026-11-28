@@ -1,10 +1,11 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
+import { Minus, Plus, Search, Mic, Send } from "lucide-react";
 import { productLabel } from "@/components/inventory-model";
 import { Card } from "@/components/ui/card";
 import { BillingError, formatInr, orderRequest, useOrderUpdates, type OrderResult } from "@/lib/billing-client";
-import { applyBasketChanges, estimatedTotal, validQuantity, type BasketItem } from "./basket";
+import { applyBasketChanges, estimatedTotal, stepQuantity, validQuantity, type BasketItem } from "./basket";
 import { findProducts, readBasket, readOwnOrders, type SavedOrder } from "./helper-order-data";
 import { HelperVoicePreview, type VoiceOrderChange, type VoiceOrderProduct } from "./voice-preview";
 
@@ -36,6 +37,30 @@ type Draft = {
 const primary = "inline-flex min-h-11 items-center justify-center rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground disabled:opacity-50";
 const secondary = "inline-flex min-h-11 items-center justify-center rounded-lg border px-4 py-2 text-sm font-semibold hover:bg-muted disabled:opacity-50";
 const input = "min-h-11 min-w-0 rounded-lg border bg-background px-3 py-2";
+const statusLabel: Record<SavedOrder["status"], string> = {
+  DRAFT: "Draft",
+  SUBMITTED: "Sent to counter",
+  PROCESSING: "At counter",
+  COMPLETED: "Billed",
+  CANCELLED: "Cancelled",
+};
+
+function subscribeConnection(callback: () => void) {
+  window.addEventListener("online", callback);
+  window.addEventListener("offline", callback);
+  return () => {
+    window.removeEventListener("online", callback);
+    window.removeEventListener("offline", callback);
+  };
+}
+
+function isOnline() {
+  return navigator.onLine;
+}
+
+function initiallyOnline() {
+  return true;
+}
 
 function orderLabel(id: string) {
   return `#${id.slice(0, 8).toUpperCase()}`;
@@ -45,7 +70,7 @@ function message(error: unknown, fallback: string) {
   return error instanceof Error ? error.message : fallback;
 }
 
-function ManualSearch({ storeId, onApply }: { storeId: string; onApply: (changes: VoiceOrderChange[]) => string | undefined }) {
+function ManualSearch({ storeId, onApply, offline }: { storeId: string; onApply: (changes: VoiceOrderChange[]) => string | undefined; offline: boolean }) {
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<VoiceOrderProduct[] | null>(null);
   const [searching, setSearching] = useState(false);
@@ -54,7 +79,7 @@ function ManualSearch({ storeId, onApply }: { storeId: string; onApply: (changes
 
   async function search(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (searching || !query.trim()) return;
+    if (offline || searching || !query.trim()) return;
     setSearching(true);
     setResults(null);
     setError("");
@@ -83,8 +108,9 @@ function ManualSearch({ storeId, onApply }: { storeId: string; onApply: (changes
           <input className={input} value={query} onChange={(event) => setQuery(event.target.value)}
             maxLength={200} type="search" required disabled={searching} />
         </label>
-        <button className={secondary} disabled={searching || !query.trim()}>{searching ? "Searching…" : "Search"}</button>
+        <button className={secondary} disabled={offline || searching || !query.trim()}>{searching ? "Searching…" : "Search"}</button>
       </form>
+      {offline && <p className="text-sm text-muted-foreground">Reconnect to search for more products.</p>}
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
       {notice && <p role="status" className="text-sm">{notice}</p>}
       {results?.length === 0 && <p className="text-sm">No available catalogue matches.</p>}
@@ -109,8 +135,10 @@ function ManualSearch({ storeId, onApply }: { storeId: string; onApply: (changes
 }
 
 export function HelperOrders({ storeId, userId }: { storeId: string; userId: string }) {
+  const online = useSyncExternalStore(subscribeConnection, isOnline, initiallyOnline);
   const storageKey = `superapp:helper-orders:${storeId}:${userId}:`;
   const draftsRef = useRef<Record<string, Draft>>({});
+  const signingOut = useRef(false);
   const activeRequests = useRef(new Set<string>());
   const refreshSequence = useRef(0);
   const [drafts, setDrafts] = useState<Record<string, Draft>>({});
@@ -129,6 +157,7 @@ export function HelperOrders({ storeId, userId }: { storeId: string; userId: str
   const [messages, setMessages] = useState<Record<string, { text: string; error: boolean }>>({});
   const [cancelReason, setCancelReason] = useState("");
   const [showCancel, setShowCancel] = useState(false);
+  const [entryMode, setEntryMode] = useState<"voice" | "search">("voice");
 
   const refresh = useCallback(async () => {
     const sequence = ++refreshSequence.current;
@@ -148,7 +177,12 @@ export function HelperOrders({ storeId, userId }: { storeId: string; userId: str
   useOrderUpdates(storeId, refresh);
 
   useEffect(() => {
+    function stopPersisting() {
+      signingOut.current = true;
+    }
+    window.addEventListener("superapp:sign-out", stopPersisting);
     const timer = window.setTimeout(() => {
+      if (signingOut.current) return;
       try {
         const recovered: Record<string, Draft> = {};
         for (let index = 0; index < localStorage.length; index++) {
@@ -168,10 +202,14 @@ export function HelperOrders({ storeId, userId }: { storeId: string; userId: str
       }
       setStorageReady(true);
     }, 0);
-    return () => window.clearTimeout(timer);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener("superapp:sign-out", stopPersisting);
+    };
   }, [storageKey]);
 
   function saveLocal(draft: Draft) {
+    if (signingOut.current) return;
     draftsRef.current = { ...draftsRef.current, [draft.localId]: draft };
     setDrafts(draftsRef.current);
     try {
@@ -203,6 +241,7 @@ export function HelperOrders({ storeId, userId }: { storeId: string; userId: str
     const localId = crypto.randomUUID();
     saveLocal({ localId, orderId: null, version: null, createdAt: new Date().toISOString(), items: [] });
     select(localId);
+    setEntryMode("voice");
   }
 
   const local = drafts[selectedId];
@@ -298,7 +337,7 @@ export function HelperOrders({ storeId, userId }: { storeId: string; userId: str
       } else {
         removeLocal(draft.localId);
         setSelectedId((selected) => selected === draft.localId ? result.order_id : selected);
-        status(result.order_id, result.status === "CANCELLED" ? "Order cancelled." : "Order sent to billing.");
+        status(result.order_id, result.status === "CANCELLED" ? "Order cancelled." : "Order sent to counter. You can start another order now.");
       }
       void refresh();
     } catch (error) {
@@ -346,19 +385,24 @@ export function HelperOrders({ storeId, userId }: { storeId: string; userId: str
 
   return (
     <div className="space-y-5">
-      <header className="flex flex-wrap items-center justify-between gap-3">
+      <header id="new-order" className="flex scroll-mt-24 flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-semibold">Customer orders</h1>
-        <button className={primary} type="button" disabled={!storageReady} onClick={newDraft}>New order</button>
+        <button className={`${primary} min-h-12 gap-2`} type="button" disabled={!storageReady} onClick={newDraft}>
+          <Plus size={18} aria-hidden="true" /> New order
+        </button>
       </header>
+      {!online && <p role="status" className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">
+        You’re offline. Keep editing this draft and reconnect to search, use voice, or send the order.
+      </p>}
       {storageError && <p role="alert" className="text-sm text-destructive">{storageError}</p>}
-      {syncError && (
+      {syncError && online && (
         <div className="flex flex-wrap items-center gap-2">
           <p role="alert" className="text-sm text-destructive">{syncError}</p>
           <button className={secondary} type="button" onClick={() => void refresh()}>Refresh orders</button>
         </div>
       )}
-      <Card className="space-y-2">
-        <h2 className="font-semibold">Drafts</h2>
+      <Card id="active-drafts" className="scroll-mt-24 space-y-2">
+        <h2 className="font-semibold">Active drafts</h2>
         {loading && <p role="status" className="text-sm">Loading saved orders…</p>}
         {!loading && !activeDrafts.length && !savedDrafts.length && <p className="text-sm">No drafts yet.</p>}
         <div className="flex flex-wrap gap-2">
@@ -374,11 +418,27 @@ export function HelperOrders({ storeId, userId }: { storeId: string; userId: str
           ))}
         </div>
       </Card>
+      {canEdit && (
+        <div key={selectedId} className="space-y-3">
+          <div role="group" aria-label="Add products" className="grid grid-cols-2 gap-2">
+            <button type="button" className={`${entryMode === "voice" ? primary : secondary} gap-2`} aria-pressed={entryMode === "voice"}
+              onClick={() => setEntryMode("voice")}><Mic size={16} aria-hidden="true" /> Voice entry</button>
+            <button type="button" className={`${entryMode === "search" ? primary : secondary} gap-2`} aria-pressed={entryMode === "search"}
+              onClick={() => setEntryMode("search")}><Search size={16} aria-hidden="true" /> Find products</button>
+          </div>
+          <div hidden={entryMode !== "voice"}>
+            <HelperVoicePreview onApply={apply} offline={!online} onManual={() => setEntryMode("search")} />
+          </div>
+          <div hidden={entryMode !== "search"}>
+            <ManualSearch storeId={storeId} onApply={apply} offline={!online} />
+          </div>
+        </div>
+      )}
       {selectedId && (currentDraft || remote) && (
         <Card className="space-y-4">
           <header className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="text-lg font-semibold">Order {orderLabel(remote?.id ?? currentDraft!.orderId ?? selectedId)}</h2>
-            <p className="rounded-lg bg-muted px-2 py-1 text-sm capitalize">{(remote?.status ?? "DRAFT").toLowerCase()}</p>
+            <h2 className="text-lg font-semibold" title={remote?.id ?? currentDraft!.orderId ?? selectedId}>Order {orderLabel(remote?.id ?? currentDraft!.orderId ?? selectedId)}</h2>
+            <p className="rounded-lg bg-muted px-2 py-1 text-sm">{statusLabel[remote?.status ?? "DRAFT"]}</p>
           </header>
           {remote?.cancellation_reason && <p className="text-sm">Reason for cancellation: {remote.cancellation_reason}</p>}
           {loadingDetail && !hasServerDetails && !canEdit && <p role="status" className="text-sm">Loading order details…</p>}
@@ -389,7 +449,7 @@ export function HelperOrders({ storeId, userId }: { storeId: string; userId: str
             </div>
           )}
           {messages[selectedId]?.text && (
-            <p role={messages[selectedId].error ? "alert" : "status"} className={messages[selectedId].error ? "text-sm text-destructive" : "text-sm"}>
+            <p role={messages[selectedId].error ? "alert" : "status"} className={messages[selectedId].error ? "text-sm text-destructive" : "rounded-lg bg-emerald-50 p-3 text-sm font-medium text-emerald-950"}>
               {messages[selectedId].text}
             </p>
           )}
@@ -404,6 +464,8 @@ export function HelperOrders({ storeId, userId }: { storeId: string; userId: str
             <ul className="divide-y">
               {items.map(({ product, quantity }) => {
                 const quantityValid = validQuantity(quantity, product.selling_unit);
+                const lower = stepQuantity(quantity, product.selling_unit, -1);
+                const higher = stepQuantity(quantity, product.selling_unit, 1);
                 return (
                   <li className="grid gap-2 py-3 sm:grid-cols-[1fr_auto_auto] sm:items-center" key={product.product_id}>
                     <div className="min-w-0">
@@ -417,13 +479,19 @@ export function HelperOrders({ storeId, userId }: { storeId: string; userId: str
                     </div>
                     {canEdit ? (
                       <>
-                        <label className="flex items-center gap-2 text-sm">
-                          Quantity ({product.selling_unit})
-                          <input className={`${input} w-24`} aria-label={`Quantity for ${productLabel(product)}`}
-                            value={quantity} inputMode={product.selling_unit === "pc" ? "numeric" : "decimal"}
-                            aria-invalid={!quantityValid} maxLength={16} onChange={(event) => editQuantity(product.product_id, event.target.value)} />
-                        </label>
-                        <button type="button" className={secondary} aria-label={`Remove ${productLabel(product)}`}
+                        <div className="flex flex-wrap items-end gap-1">
+                          <button type="button" className={`${secondary} min-w-11 px-2 text-lg`} aria-label={`Decrease quantity for ${productLabel(product)}`}
+                            disabled={lower === null} onClick={() => lower && editQuantity(product.product_id, lower)}><Minus size={18} aria-hidden="true" /></button>
+                          <label className="grid gap-1 text-xs">
+                            Qty ({product.selling_unit})
+                            <input className={`${input} w-20 px-2 text-center text-base tabular-nums`} aria-label={`Quantity for ${productLabel(product)}`}
+                              value={quantity} inputMode={product.selling_unit === "pc" ? "numeric" : "decimal"}
+                              aria-invalid={!quantityValid} maxLength={16} onChange={(event) => editQuantity(product.product_id, event.target.value)} />
+                          </label>
+                          <button type="button" className={`${secondary} min-w-11 px-2 text-lg`} aria-label={`Increase quantity for ${productLabel(product)}`}
+                            disabled={higher === null} onClick={() => higher && editQuantity(product.product_id, higher)}><Plus size={18} aria-hidden="true" /></button>
+                        </div>
+                        <button type="button" className={`${secondary} justify-self-start text-destructive`} aria-label={`Remove ${productLabel(product)}`}
                           onClick={() => apply([{ action: "REMOVE", product, quantity: null }])}>Remove</button>
                       </>
                     ) : <p className="text-sm">{quantity} {product.selling_unit}</p>}
@@ -433,7 +501,7 @@ export function HelperOrders({ storeId, userId }: { storeId: string; userId: str
             </ul>
           )}
           {(canEdit || currentDraft?.pending) && (
-            <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-3">
+            <div className="sticky bottom-0 z-10 -mx-4 grid gap-3 border-t bg-card px-4 pt-3 pb-[max(.75rem,env(safe-area-inset-bottom))] sm:static sm:mx-0 sm:flex sm:flex-wrap sm:items-center sm:justify-between sm:px-0">
               <div>
                 <p className="font-semibold">
                   {estimateIncludesTax ? "Estimated total" : "Estimated catalogue amount"} {displayedEstimate === null ? "—" : formatInr(displayedEstimate)}
@@ -445,12 +513,14 @@ export function HelperOrders({ storeId, userId }: { storeId: string; userId: str
                 </p>
               </div>
               {currentDraft?.pending ? (
-                <button className={primary} type="button" disabled={busy[selectedId]}
+                <button className={primary} type="button" disabled={busy[selectedId] || !online}
                   onClick={() => void send(currentDraft, currentDraft.pending!)}>{busy[selectedId] ? "Sending…" : "Retry pending request"}</button>
               ) : (
-                <div className="flex flex-wrap gap-2">
-                  <button className={secondary} type="button" disabled={!items.length || catalogueAmount === null} onClick={() => save(false)}>Save draft</button>
-                  <button className={primary} type="button" disabled={!items.length || catalogueAmount === null} onClick={() => save(true)}>Send to billing</button>
+                <div className="grid grid-cols-[auto_1fr] gap-2">
+                  <button className={secondary} type="button" disabled={!online || !items.length || catalogueAmount === null} onClick={() => save(false)}>Save draft</button>
+                  <button className={`${primary} min-h-12 gap-2`} type="button" disabled={!online || !items.length || catalogueAmount === null} onClick={() => save(true)}>
+                    <Send size={17} aria-hidden="true" /> Send to counter
+                  </button>
                 </div>
               )}
             </div>
@@ -464,19 +534,13 @@ export function HelperOrders({ storeId, userId }: { storeId: string; userId: str
                 </label>
               ) : <p className="w-full text-sm">Discard this unsaved draft?</p>}
               <button className={secondary} type="button" onClick={() => setShowCancel(false)}>Keep draft</button>
-              <button className={secondary} type="submit">Confirm cancellation</button>
+              <button className={secondary} type="submit" disabled={!online && !!currentDraft?.orderId}>Confirm cancellation</button>
             </form>
           ) : <button className={secondary} type="button" onClick={() => setShowCancel(true)}>Cancel draft</button>)}
         </Card>
       )}
-      {canEdit && (
-        <div key={selectedId} className="grid gap-4 lg:grid-cols-2">
-          <ManualSearch storeId={storeId} onApply={apply} />
-          <HelperVoicePreview onApply={apply} />
-        </div>
-      )}
-      <Card className="space-y-2">
-        <h2 className="font-semibold">Order history</h2>
+      <Card id="submitted-orders" className="scroll-mt-24 space-y-2">
+        <h2 className="font-semibold">Submitted orders</h2>
         {!history.length && !loading && <p className="text-sm">No submitted orders yet.</p>}
         <ul className="divide-y">
           {history.map((order) => (
@@ -484,7 +548,7 @@ export function HelperOrders({ storeId, userId }: { storeId: string; userId: str
               <button type="button" onClick={() => select(order.id)} aria-pressed={selectedId === order.id}
                 className="flex min-h-11 w-full flex-wrap items-center justify-between gap-2 rounded-md py-2 text-left text-sm hover:bg-muted aria-pressed:bg-muted">
                 <span className="font-medium">{orderLabel(order.id)}</span>
-                <span className="capitalize">{order.status.toLowerCase()}</span>
+                <span>{statusLabel[order.status]}</span>
                 <time dateTime={order.submitted_at ?? order.created_at}>{new Date(order.submitted_at ?? order.created_at).toLocaleString("en-IN")}</time>
               </button>
             </li>

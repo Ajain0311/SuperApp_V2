@@ -20,6 +20,15 @@ function decimal(value: bigint, places: number) {
   return `${digits.slice(0, -places)}.${digits.slice(-places)}`;
 }
 
+export function stepQuantity(value: string, unit: VoiceOrderProduct["selling_unit"], direction: 1 | -1) {
+  const current = validQuantity(value, unit) ? scaled(value, 3) : BigInt(0);
+  const step = BigInt(unit === "pc" ? 1000 : 100);
+  const next = current + BigInt(direction) * step;
+  if (next <= BigInt(0)) return null;
+  const formatted = decimal(next, 3).replace(/\.?0+$/, "");
+  return validQuantity(formatted, unit) ? formatted : null;
+}
+
 export function estimatedTotal(items: BasketItem[], pricesIncludeTax = true) {
   let cents = BigInt(0);
   for (const { product, quantity } of items) {

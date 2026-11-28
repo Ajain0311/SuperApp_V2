@@ -72,12 +72,14 @@ export async function POST(request: Request) {
   if (!mode.success || !language.success || !(audio instanceof File)) return failure("INVALID_INPUT", 400);
   if (mode.data !== "CREATE_ORDER" && staff.role !== "ADMIN") return failure("FORBIDDEN", 403);
 
+  const processingStarted = performance.now();
   const speech = await speechToText.transcribe(audio, language.data);
   if (!speech.ok) return providerFailure(speech);
 
   const transcript = speech.data.text;
   const parsed = await structuredExtraction.extract(transcript, mode.data);
   if (!parsed.ok) return providerFailure(parsed, transcript);
+  const matchingStarted = performance.now();
   const extraction = mode.data === "CREATE_ORDER" ? {
     ...parsed.data,
     items: parsed.data.items.map((item) => ({ ...item, mrp: null, selling_price: null, purchase_price: null })),
@@ -138,5 +140,7 @@ export async function POST(request: Request) {
     }
   }
 
-  return reply({ data: { transcript, extraction, matches } });
+  return reply({ data: { transcript, extraction, matches } }, 200, {
+    "Server-Timing": `voice;dur=${(matchingStarted - processingStarted).toFixed(1)}, match;dur=${(performance.now() - matchingStarted).toFixed(1)}`,
+  });
 }
