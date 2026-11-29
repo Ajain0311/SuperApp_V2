@@ -1,6 +1,9 @@
 .env
 .env.*
 !.env.example
+env.download
+env.staff-dummy
+LOCAL_INFRA_SECRETS.md
 *.pem
 *.key
 *.p12

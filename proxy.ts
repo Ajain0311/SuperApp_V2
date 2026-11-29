@@ -5,7 +5,21 @@ import { supabaseConfig } from "@/lib/supabase/config";
 export async function proxy(request: NextRequest) {
   const config = supabaseConfig();
   let response = NextResponse.next({ request });
-  if (!config) return response;
+  const applySecurityHeaders = () => {
+    const supabaseOrigin = config ? new URL(config.url).origin : "";
+    const realtimeOrigin = supabaseOrigin
+      ? supabaseOrigin.replace(/^https:/, "wss:").replace(/^http:/, "ws:")
+      : "";
+    response.headers.set("X-Content-Type-Options", "nosniff");
+    response.headers.set("X-Frame-Options", "DENY");
+    response.headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
+    response.headers.set("Permissions-Policy", "camera=(), geolocation=(), payment=(), usb=()");
+    response.headers.set("Content-Security-Policy", `default-src 'self'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; object-src 'none'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' ${supabaseOrigin} ${realtimeOrigin}; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'`);
+  };
+  if (!config) {
+    applySecurityHeaders();
+    return response;
+  }
 
   const supabase = createServerClient(config.url, config.key, {
     cookies: {
@@ -21,6 +35,7 @@ export async function proxy(request: NextRequest) {
 
   await supabase.auth.getClaims();
   response.headers.set("Cache-Control", "private, no-store");
+  applySecurityHeaders();
   return response;
 }
 

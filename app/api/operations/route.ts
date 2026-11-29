@@ -1,11 +1,14 @@
 import { matchQuery, mutation } from "@/lib/contracts";
 import { databaseFailure, failure, registrationSku, reply, sameOrigin, staffSession } from "@/lib/inventory-api";
 
+const maxJsonBodyBytes = 1024 * 1024;
+
 export async function POST(request: Request) {
   if (!sameOrigin(request)) return failure("ORIGIN_REJECTED", 403);
   if (request.headers.get("content-type")?.split(";")[0]?.trim().toLowerCase() !== "application/json") {
     return failure("JSON_REQUIRED", 415);
   }
+  if (Number(request.headers.get("content-length")) > maxJsonBodyBytes) return failure("PAYLOAD_TOO_LARGE", 413);
   const session = await staffSession();
   if (session.response) return session.response;
   const { staff, supabase } = session;

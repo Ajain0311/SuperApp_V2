@@ -175,6 +175,15 @@ Restore the authorized development configuration and run a three-helper, one-bil
 - Screenshots and local QA scripts are ignored under `node_modules/.phase3-db-qa/phase4-screens/`. The helper basket, bill review, invoice, admin dashboard and settings were captured. Cold concurrent Next.js development compilation and mock product search took 7,556–7,612 ms from search to visible results. Production search throughput was not measured.
 - Phase 4 has no commit or deployment. The authorized `.env.local` was absent at integration. Hosted migration and pilot validation require the approved environment. Android and iOS home screen installation, physical microphone use and thermal printing still require real devices.
 
+### Phase 5 release audit
+
+- GitHub main was verified and Phase 4 was published as e5188ce before Phase 5 work began.
+- Read-only Supabase CLI authentication identified the authorized active project gtecmwdczbktpzmtyezr in ap-northeast-1. The CLI reports no physical backup and PITR disabled. No migration, data or hosted configuration was changed.
+- Root .env.local is absent. Presence-only checks found no configured Supabase browser settings, database URL, AI provider credential, provider selection, or Vercel configuration in the permitted locations and process environment. Vercel CLI is unavailable.
+- Phase 5 local audit passed TypeScript, ESLint, a production build, dependency audit with zero reported vulnerabilities, all eight isolated migrations, native concurrency and mocked API/provider checks. Production headers set CSP with the configured Supabase HTTPS and WebSocket origins when configuration is present, plus frame, MIME, referrer and permissions protections. Operations reject declared JSON bodies over 1 MiB.
+- Release documents are README.md, docs/DEPLOYMENT.md, docs/USER_GUIDE.md, docs/ADMIN_GUIDE.md, docs/TEST_REPORT.md, docs/BACKUP_AND_RECOVERY.md, docs/KNOWN_ISSUES.md, docs/RELEASE_CHECKLIST.md, and docs/PHYSICAL_UAT.md.
+- Production deployment is blocked pending a verified backup, remote migration ledger, Supabase environment values, selected AI provider credentials and an authorized Vercel project. Physical devices and printers remain user verification required.
+
 ### Latest hosted setup
 
 - Applied both Phase 1 SQL migrations to the hosted Supabase project over verified TLS. Created SuperApp Demo Shop with one admin, one biller and three helpers. Verified password sign-in and the active profile role for all five accounts through the public client.
