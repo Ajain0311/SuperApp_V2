@@ -184,6 +184,14 @@ Restore the authorized development configuration and run a three-helper, one-bil
 - Release documents are README.md, docs/DEPLOYMENT.md, docs/USER_GUIDE.md, docs/ADMIN_GUIDE.md, docs/TEST_REPORT.md, docs/BACKUP_AND_RECOVERY.md, docs/KNOWN_ISSUES.md, docs/RELEASE_CHECKLIST.md, and docs/PHYSICAL_UAT.md.
 - Production deployment is blocked pending a verified backup, remote migration ledger, Supabase environment values, selected AI provider credentials and an authorized Vercel project. Physical devices and printers remain user verification required.
 
+### Phase 6 credential recovery
+
+- The user explicitly authorized inspection of D:/FREELANCER/SuperMarket/env.download and D:/FREELANCER/SuperMarket/env.staff-dummy. The public URL and anon key were verified against project gtecmwdczbktpzmtyezr and imported into the ignored root .env.local. Dummy passwords were not imported.
+- The five authorized dummy accounts passed live hosted sign-in and active profile role checks. Results were one ADMIN, one BILLER and three HELPER accounts.
+- A read-only hosted REST schema probe found Phase 3 lifecycle columns, Phase 4 invoice and store settings columns and owner_dashboard unavailable. Hosted migrations 00400 through 00800 are pending.
+- Supabase CLI authentication is present. Vercel CLI, project configuration and environment settings are absent. Provider keys and operator database access remain unavailable. The project backup CLI reported no physical backups and PITR disabled.
+- Fresh local static checks, isolated database fixtures and dependency audit passed. A fresh production build is blocked before application compilation by the installed `@tailwindcss/node` package requiring ESM-only `magic-string` from CommonJS; it reproduces with Node 22.11, 22.12 and 24. No release candidate commit or deployment was created.
+
 ### Latest hosted setup
 
 - Applied both Phase 1 SQL migrations to the hosted Supabase project over verified TLS. Created SuperApp Demo Shop with one admin, one biller and three helpers. Verified password sign-in and the active profile role for all five accounts through the public client.

@@ -2,7 +2,7 @@
 
 ## Passed locally
 
-- TypeScript, ESLint, production build and dependency audit with no production vulnerabilities.
+- TypeScript, ESLint and dependency audit with no production vulnerabilities.
 - Eight SQL migrations in isolated PostgreSQL and PGlite.
 - Concurrent helper submission, competing claims, idempotent invoice finalization, stock contention rollback, price change protection, RLS and cross-store isolation.
 - Browser fixture tests for five role sessions, three independent helper orders, billing claim/finalization, reprint controls, protected routes and logout.
@@ -14,6 +14,15 @@
 - Production Supabase, Vercel, HTTPS URL, hosted Realtime, actual AI provider access, real audio, and live staff accounts.
 - Browser-driven production inventory mutation.
 - Physical phone, microphone, 80 mm printer and A4 printer checks.
+
+## Hosted read-only checks
+
+- The authorized project accepted the five dummy staff accounts with one admin, one biller and three helpers.
+- The hosted project does not expose the Phase 3 lifecycle columns, Phase 4 invoice and store setting columns, or the owner dashboard RPC. Migrations are pending.
+
+## Current release blocker
+
+- A fresh production build fails before application compilation because the installed `@tailwindcss/node` package requires ESM-only `magic-string` through CommonJS. The failure reproduces with Node 22.11, 22.12 and 24. No deployment artifact was produced.
 
 ## Security
 

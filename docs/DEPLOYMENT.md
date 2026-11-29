@@ -25,6 +25,8 @@ The browser must never receive provider keys, `DATABASE_URL`, or a service-role 
 5. Apply the numbered migrations in order. Migration `20261128000400` adds enum values and must commit before `20261128000500`.
 6. Verify the store schema, RLS, Realtime publication, and migrations `00400` through `00800` with isolated smoke data.
 
+The Phase 6 read-only probe found that the authorized project does not yet expose the Phase 3 lifecycle columns or the Phase 4 settings and dashboard objects. Apply migrations only after completing the backup gate.
+
 Never reset a live shop database. Deploy an application build that understands the migrated order lifecycle before sending traffic to it.
 
 ## Staff provisioning
