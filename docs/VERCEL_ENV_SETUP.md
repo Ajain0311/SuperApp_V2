@@ -1,31 +1,28 @@
-# Vercel Environment Setup Guide (SuperApp V2)
+# Vercel Environment & Project Consolidation Guide (SuperApp V2)
 
-## 1. Required Environment Variables
+## 1. Recommended Single Vercel Project
 
-Configure these in **Vercel Dashboard -> Project -> Settings -> Environment Variables** (for **Production** and **Preview**):
+- **Active Permanent Project:** `martproductfortest` (`https://martproductfortest.vercel.app/`) — confirmed live (`HTTP 200`, CSP wired to `gtecmwdczbktpzmtyezr.supabase.co`).
+- **Unused Project:** `martappv2` (`https://martappv2.vercel.app/`) — confirmed `404 DEPLOYMENT_NOT_FOUND`. Do not delete or disconnect without explicit owner approval.
+
+## 2. Minimum Required Environment Variables
+
+Configure these in **Vercel Dashboard -> `martproductfortest` -> Settings -> Environment Variables**:
 
 ### Supabase (Already Configured)
 - `NEXT_PUBLIC_SUPABASE_URL` — `https://gtecmwdczbktpzmtyezr.supabase.co`
 - `NEXT_PUBLIC_SUPABASE_ANON_KEY` — Supabase publishable anon key
 
 ### Voice AI (Required to Enable Voice Assistant)
-Recommended provider (**Groq** — verified free-tier support for `whisper-large-v3-turbo` and `openai/gpt-oss-20b` strict JSON schema):
-
 - `STT_PROVIDER=groq`
 - `EXTRACTION_PROVIDER=groq`
 - `GROQ_API_KEY=<your-groq-api-key>`
 - `GROQ_STT_MODEL=whisper-large-v3-turbo`
 - `GROQ_EXTRACTION_MODEL=openai/gpt-oss-20b`
 
-> **Security:** Keep `GROQ_API_KEY` server-only (do NOT prefix with `NEXT_PUBLIC_`). Never commit keys to Git.
+> **Security:** Keep `GROQ_API_KEY` server-only (never prefix with `NEXT_PUBLIC_`).
 
-## 2. Deployment Region
+## 3. Vercel Hobby Build & Region Notes
 
-`vercel.json` pins serverless functions to `hnd1` (Tokyo) to match the Supabase project region (`ap-northeast-1`), eliminating cross-Pacific latency between US East (`iad1`) and Tokyo.
-
-## 3. Post-Setup Verification
-
-1. Trigger a Vercel redeploy after saving the environment variables.
-2. Sign in as a `HELPER` or `ADMIN` on `https://martproductfortest.vercel.app/`.
-3. Record a short voice command (e.g., *"Aashirvaad atta 5 kilo ke 2 packet"*).
-4. Verify `POST /api/voice/preview` returns `200 OK` with `transcript`, `extraction`, and `matches`.
+- **Why `vercel.json` `regions` was removed:** Vercel Hobby rejects `regions` arrays in `vercel.json` during deployment validation. Set **Function Region** to **Tokyo (`hnd1`)** in **Vercel Dashboard -> Project Settings -> Functions** (to co-locate with Supabase `ap-northeast-1`).
+- **Node version:** `scripts/build.mjs` now checks `process.allowedNodeEnvironmentFlags.has("--experimental-require-module")` so builds succeed on both Node 20.x and Node 22.x+.

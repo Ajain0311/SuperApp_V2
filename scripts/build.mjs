@@ -2,12 +2,13 @@ import { spawn } from "node:child_process";
 
 const experimentalRequireModule = "--experimental-require-module";
 const nodeOptions = process.env.NODE_OPTIONS ?? "";
-const compatibleNodeOptions = nodeOptions.includes(experimentalRequireModule)
+const supportsFlag = process.allowedNodeEnvironmentFlags.has(experimentalRequireModule);
+const compatibleNodeOptions = !supportsFlag || nodeOptions.includes(experimentalRequireModule)
   ? nodeOptions
   : `${nodeOptions} ${experimentalRequireModule}`.trim();
 
 const child = spawn(process.execPath, ["./node_modules/next/dist/bin/next", "build"], {
-  env: { ...process.env, NODE_OPTIONS: compatibleNodeOptions },
+  env: compatibleNodeOptions ? { ...process.env, NODE_OPTIONS: compatibleNodeOptions } : process.env,
   stdio: "inherit",
 });
 

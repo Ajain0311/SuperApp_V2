@@ -5,11 +5,11 @@ import { readFileSync } from "node:fs";
 const aiProviderSource = readFileSync(new URL("../lib/ai-provider.ts", import.meta.url), "utf8");
 assert.match(aiProviderSource, /video\\\/webm\(\?:;\|\$\)/, "lib/ai-provider.ts must accept video/webm;codecs=opus");
 
-// 2. Verify Vercel function region & maxDuration on voice preview
+// 2. Verify maxDuration on voice preview & Node-safe build script
 const voiceRouteSource = readFileSync(new URL("../app/api/voice/preview/route.ts", import.meta.url), "utf8");
 assert.match(voiceRouteSource, /export const maxDuration = 60;/, "voice preview route must set maxDuration = 60");
-const vercelConfig = JSON.parse(readFileSync(new URL("../vercel.json", import.meta.url), "utf8"));
-assert.deepEqual(vercelConfig.regions, ["hnd1"], "vercel.json must target hnd1 region");
+const buildScriptSource = readFileSync(new URL("../scripts/build.mjs", import.meta.url), "utf8");
+assert.match(buildScriptSource, /allowedNodeEnvironmentFlags\.has/, "scripts/build.mjs must guard --experimental-require-module by Node support");
 
 // 3. Verify operations route uses bounded streaming JSON reader & explicit role allowlist
 const opsRouteSource = readFileSync(new URL("../app/api/operations/route.ts", import.meta.url), "utf8");

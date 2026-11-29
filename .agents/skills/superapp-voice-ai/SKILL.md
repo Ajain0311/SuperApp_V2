@@ -24,3 +24,4 @@ description: >-
 - Keep AI provider keys strictly server-side; never expose credentials, private transcripts, or raw recordings in diagnostic logs.
 - Never silently switch providers on failure; return clear, actionable error states and preserve manual fallback.
 - Send proposed `PROJECT_MEMORY.md` updates to the architect via handoff.
+- Follow the single-environment, zero-code-change go-live strategy (`AGENTS.md`, `docs/GO_LIVE_DATA_RESET.md`): never hardcode business data or add fake AI responses in runtime code.

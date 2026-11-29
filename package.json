@@ -8,8 +8,9 @@
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "test:db": "node tests/isolated-migrations.mjs",
+    "test:golive": "node tests/go-live-lifecycle.mjs",
     "test:regression": "node tests/regression.mjs",
-    "test": "npm run test:db && npm run test:regression"
+    "test": "npm run test:db && npm run test:golive && npm run test:regression"
   },
   "type": "module",
   "private": true,

@@ -23,3 +23,4 @@ description: >-
 - Never bypass server-authoritative prices or stock, or report optimistic DB success before confirmation.
 - Preserve offline draft editing without mutating server state while offline.
 - Send proposed `PROJECT_MEMORY.md` updates to the architect via handoff.
+- Follow the single-environment, zero-code-change go-live strategy (`AGENTS.md`, `docs/GO_LIVE_DATA_RESET.md`): ensure every screen works cleanly on an empty database with clear empty states.

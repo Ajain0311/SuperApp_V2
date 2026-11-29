@@ -26,3 +26,4 @@ description: >-
 - Never reset the production database, delete production data, or weaken RLS.
 - Do not apply production migrations without a verified backup and isolated restore verification.
 - Send proposed `PROJECT_MEMORY.md` updates to the architect via handoff.
+- Follow the single-environment, zero-code-change go-live strategy (`AGENTS.md`, `docs/GO_LIVE_DATA_RESET.md`): never hardcode business data or expose runtime database reset endpoints.

@@ -15,6 +15,7 @@
 - Reuse existing functionality, preserve other agents' work, and maintain backward compatibility where needed.
 - Raise architecture changes with the architect before deviating from shared contracts.
 - Use main as the sole permanent branch. Commit or push only when explicitly requested. Before a push, run `git pull --rebase origin <branch>`. Keep test suites, mock tests and test reports local. Deploy only with explicit authorization.
+- **Single-environment, zero-code-change go-live:** Maintain one GitHub repository, one codebase, one active Vercel project (`martproductfortest`), one hosted Supabase database (`gtecmwdczbktpzmtyezr`), and one AI provider configuration. Never hardcode business data or add `TEST_MODE`/`DEMO_MODE` runtime branches. Transitioning from testing to live store operations uses an operator-only SQL cleanup (`docs/GO_LIVE_DATA_RESET.md`) with zero code changes.
 - Keep authorization, payment verification and financial safeguards in place.
 - Store raw credentials in root `.env.local` or an approved secret manager. Keep privileged keys server-side and secret values out of output, logs, Markdown and handoffs. Check authorized locations by presence only.
 

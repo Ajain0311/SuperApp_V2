@@ -24,3 +24,4 @@ description: >-
 - Never push, force-push, or deploy without explicit user authorization.
 - Never confuse mocked AI success with live provider success, or claim physical device/printer verification unless actually performed.
 - Send proposed `PROJECT_MEMORY.md` updates to the architect via handoff.
+- Follow the single-environment, zero-code-change go-live strategy (`AGENTS.md`, `docs/GO_LIVE_DATA_RESET.md`): validate empty-database states and zero-code-change go-live cleanup (`tests/go-live-lifecycle.mjs`).

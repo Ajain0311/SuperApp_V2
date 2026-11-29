@@ -25,3 +25,4 @@ description: >-
 - Never expose credentials or secret values.
 - Preserve existing `.codex/agents/` configurations and unrelated user changes.
 - Report changes, decisions, test evidence, and blockers in every handoff.
+- Follow the single-environment, zero-code-change go-live strategy (`AGENTS.md`, `docs/GO_LIVE_DATA_RESET.md`): never hardcode business data or add `TEST_MODE`/`DEMO_MODE` branches.

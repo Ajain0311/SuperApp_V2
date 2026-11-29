@@ -23,3 +23,4 @@ description: >-
 - Never cache private user/store data across users or requests.
 - Preserve request-scoped auth memoization and server-side price/stock authority.
 - Send proposed `PROJECT_MEMORY.md` updates to the architect via handoff.
+- Follow the single-environment, zero-code-change go-live strategy (`AGENTS.md`, `docs/GO_LIVE_DATA_RESET.md`): never add `TEST_MODE`/`DEMO_MODE` branches or database reset APIs.

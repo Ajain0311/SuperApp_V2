@@ -22,3 +22,4 @@ description: >-
 - Preserve `DRAFT -> SUBMITTED -> PROCESSING -> COMPLETED` lifecycle, version/price-token/claimant guards, and idempotency keys.
 - Never allow client-supplied prices to override database prices.
 - Send proposed `PROJECT_MEMORY.md` updates to the architect via handoff.
+- Follow the single-environment, zero-code-change go-live strategy (`AGENTS.md`, `docs/GO_LIVE_DATA_RESET.md`): never hardcode business/store details or bypass database-controlled prices.

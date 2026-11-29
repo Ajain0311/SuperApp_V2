@@ -92,7 +92,7 @@ xAI documents JSON Schema output on the Responses endpoint and demonstrates it w
 
 ## Deployment configuration and verified URLs
 
-Vercel targeting is approved. Project, deployment configuration and deployed URLs are NOT CONFIGURED. GitHub origin is `https://github.com/Ajain0311/SuperApp_V2`.
+Single permanent Vercel project: `martproductfortest` (`https://martproductfortest.vercel.app/`, confirmed `200 OK` with `gtecmwdczbktpzmtyezr` CSP). Legacy `martappv2` (`https://martappv2.vercel.app/`) returns `404 DEPLOYMENT_NOT_FOUND` (retain until owner approves removal). GitHub origin is `https://github.com/Ajain0311/SuperApp_V2`. Single-environment, zero-code-change go-live strategy is permanent (`docs/GO_LIVE_DATA_RESET.md`).
 
 ## Architecture decisions and their reasons
 
@@ -226,3 +226,4 @@ Restore the authorized development configuration and run a three-helper, one-bil
 - 2026-11-28 16:42 +05:30. Architect consolidated Phase 1 verification, configured public Supabase settings and verified hosted Auth health. Hosted migrations and staff provisioning are pending.
 - 2026-11-28 16:49 +05:30. Architect added independent AI provider settings, xAI and opt-in OpenAI adapters, and admin manual registration. Live xAI activation is pending credentials and quota verification.
 - 2026-11-29 18:10 +05:30. Architect migrated `.codex/agents/*.toml` to `.agents/skills/superapp-*/SKILL.md`, coordinated 5 parallel Antigravity specialist audits, fixed `AdminInventory`/`InventoryVoice` TypeScript build failure, hardened voice pipeline (`maxDuration=60`, `video/webm;codecs=opus`, non-JSON error handling, `Retry-After`, mic error specificity, `quick` retry), improved Helper/Biller/Login UX & performance (`vercel.json` `hnd1` region, `next.config.mjs`, `loading.tsx`, debounced typeahead, auto-draft, 3-col `lg:` counter, `sw.js` static caching, `readBoundedJson`, `sameOrigin` hardening), and added `tests/regression.mjs`. Hosted Vercel still requires AI provider env vars (`GROQ_API_KEY`, etc.) and hosted Supabase migrations `00400`–`00800` remain pending backup/approval.
+- 2026-11-29 18:38 +05:30. Architect adopted permanent single-environment zero-code-change go-live strategy (`AGENTS.md`, `docs/GO_LIVE_DATA_RESET.md`), verified zero hardcoded runtime business data, confirmed `martproductfortest` as recommended single Vercel project (`martappv2` returns `404 DEPLOYMENT_NOT_FOUND`), fixed Vercel build compatibility (removed `vercel.json` `regions` Hobby blocker and guarded `--experimental-require-module` in `scripts/build.mjs`), and added `tests/go-live-lifecycle.mjs`.
