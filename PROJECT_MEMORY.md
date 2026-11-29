@@ -192,6 +192,14 @@ Restore the authorized development configuration and run a three-helper, one-bil
 - Supabase CLI authentication is present. Vercel CLI, project configuration and environment settings are absent. Provider keys and operator database access remain unavailable. The project backup CLI reported no physical backups and PITR disabled.
 - Fresh local static checks, isolated database fixtures and dependency audit passed. A fresh production build is blocked before application compilation by the installed `@tailwindcss/node` package requiring ESM-only `magic-string` from CommonJS; it reproduces with Node 22.11, 22.12 and 24. No release candidate commit or deployment was created.
 
+### Phase 6.1 build recovery
+
+- A clean `npm ci` reproduction confirmed the lockfile resolves `@tailwindcss/node` 4.3.5 and ESM-only `magic-string` 1.4.5. During Next PostCSS evaluation the former uses CommonJS `require`, which fails unless Node enables its ESM-require compatibility behavior.
+- `scripts/build.mjs` launches the existing Next build with `NODE_OPTIONS=--experimental-require-module`, including its child worker processes. This is cross-platform and retains the current Tailwind 4, security, inventory and billing configuration.
+- Added tracked `tests/isolated-migrations.mjs` using PGlite and the `pg_trgm` extension. It applies all eight migrations in an in-memory database, verifies key public schema objects and Realtime orders publication, then verifies idempotent invoice finalization and exactly-once stock deduction without connecting to Supabase.
+- Added `.github/workflows/ci.yml` for `main` pushes and pull requests. It pins Node 22.11.0 and uses `npm ci`, typecheck, lint, the isolated test and the production build without credentials or a production database connection.
+- Fresh clean verification passed `npm ci`, TypeScript, ESLint, `npm test`, `npm run build` and `npm audit` (zero vulnerabilities). Local Phase 4 migrations, native PostgreSQL concurrency and mocked integration fixtures also passed.
+
 ### Latest hosted setup
 
 - Applied both Phase 1 SQL migrations to the hosted Supabase project over verified TLS. Created SuperApp Demo Shop with one admin, one biller and three helpers. Verified password sign-in and the active profile role for all five accounts through the public client.

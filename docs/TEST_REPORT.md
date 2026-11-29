@@ -20,9 +20,12 @@
 - The authorized project accepted the five dummy staff accounts with one admin, one biller and three helpers.
 - The hosted project does not expose the Phase 3 lifecycle columns, Phase 4 invoice and store setting columns, or the owner dashboard RPC. Migrations are pending.
 
-## Current release blocker
+## Phase 6.1 clean verification
 
-- A fresh production build fails before application compilation because the installed `@tailwindcss/node` package requires ESM-only `magic-string` through CommonJS. The failure reproduces with Node 22.11, 22.12 and 24. No deployment artifact was produced.
+- A clean temporary checkout completed `npm ci`, TypeScript, ESLint, the isolated PGlite migration fixture and the production build without production credentials.
+- The dependency boundary is `@tailwindcss/node` requiring ESM-only `magic-string` from CommonJS during PostCSS evaluation. `scripts/build.mjs` supplies Node's compatibility flag to Next and its worker processes without changing application, security, inventory or billing code.
+- The tracked PGlite test applies all eight migrations to an in-memory PostgreSQL fixture, verifies required database structures and Realtime order publication, then verifies idempotent invoice finalization and exactly-once stock deduction. It does not connect to Supabase.
+- Local regression fixtures also passed all eight migrations, native PostgreSQL concurrency, and mocked API/integration behavior. `npm audit` reported zero vulnerabilities.
 
 ## Security
 

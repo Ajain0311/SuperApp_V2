@@ -1,0 +1,127 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { readdir } from "node:fs/promises";
+import { join } from "node:path";
+import { PGlite } from "@electric-sql/pglite";
+import { pg_trgm } from "@electric-sql/pglite/contrib/pg_trgm";
+
+const migrationsDirectory = "supabase/migrations";
+const migrations = (await readdir(migrationsDirectory)).filter((name) => name.endsWith(".sql")).sort();
+
+assert.equal(migrations.length, 8, "the isolated fixture must exercise every tracked migration");
+
+const database = await PGlite.create({ extensions: { pg_trgm } });
+
+try {
+  await database.exec(`
+    create role anon;
+    create role authenticated;
+    create schema auth;
+    create table auth.users(id uuid primary key);
+    create function auth.uid() returns uuid language sql stable as
+      $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
+    grant usage on schema auth to authenticated;
+    create publication supabase_realtime;
+  `);
+
+  for (const migration of migrations) {
+    await database.exec(await readFile(join(migrationsDirectory, migration), "utf8"));
+  }
+
+  const tables = await database.query(`
+    select tablename
+    from pg_tables
+    where schemaname = 'public'
+      and tablename in ('stores', 'orders', 'invoices', 'inventory')
+    order by tablename
+  `);
+
+  assert.deepEqual(
+    tables.rows.map(({ tablename }) => tablename),
+    ["inventory", "invoices", "orders", "stores"],
+  );
+
+  const settingsFunction = await database.query(`
+    select proname
+    from pg_proc
+    join pg_namespace on pg_namespace.oid = pg_proc.pronamespace
+    where nspname = 'public' and proname = 'update_store_settings'
+  `);
+  assert.equal(settingsFunction.rows.length, 1, "store settings must remain an authorized database function");
+
+  const publication = await database.query(`
+    select tablename
+    from pg_publication_tables
+    where pubname = 'supabase_realtime' and tablename = 'orders'
+  `);
+  assert.equal(publication.rows.length, 1, "orders must be published for isolated Realtime tests");
+
+  const ids = {
+    store: "00000000-0000-4000-8000-000000000001",
+    helper: "00000000-0000-4000-8000-000000000002",
+    biller: "00000000-0000-4000-8000-000000000003",
+    product: "00000000-0000-4000-8000-000000000004",
+    orderKey: "00000000-0000-4000-8000-000000000005",
+    claimKey: "00000000-0000-4000-8000-000000000006",
+    invoiceKey: "00000000-0000-4000-8000-000000000007",
+  };
+
+  await database.exec(`
+    insert into public.stores(id, name) values ('${ids.store}', 'Isolated CI Shop');
+    insert into auth.users(id) values ('${ids.helper}'), ('${ids.biller}');
+    insert into public.profiles(id, store_id, display_name, role) values
+      ('${ids.helper}', '${ids.store}', 'CI Helper', 'HELPER'),
+      ('${ids.biller}', '${ids.store}', 'CI Biller', 'BILLER');
+    insert into public.products(
+      id, store_id, sku_code, name, category, package_size, package_unit, selling_unit,
+      mrp, selling_price, purchase_price, gst_rate
+    ) values (
+      '${ids.product}', '${ids.store}', 'CI-250G', 'CI Product', 'CI', 250, 'g', 'pc',
+      120, 100, 50, 10
+    );
+    insert into public.inventory(store_id, product_id, quantity)
+      values ('${ids.store}', '${ids.product}', 5);
+  `);
+
+  const actAs = async (id) => {
+    await database.exec(`
+      reset role;
+      select set_config('request.jwt.claim.sub', '${id}', false);
+      set role authenticated;
+    `);
+  };
+  const result = async (sql, params) => (await database.query(sql, params)).rows[0];
+
+  await actAs(ids.helper);
+  const saved = await result(
+    "select public.save_order($1, null, null, $2::jsonb, true) as payload",
+    [ids.orderKey, JSON.stringify([{ product_id: ids.product, quantity: "3" }])],
+  );
+  assert.equal(saved.payload.status, "SUBMITTED");
+
+  await actAs(ids.biller);
+  const claimed = await result(
+    "select public.transition_order($1, $2, $3, 'CLAIM', null) as payload",
+    [ids.claimKey, saved.payload.order_id, saved.payload.version],
+  );
+  const review = await result("select public.review_order($1) as payload", [saved.payload.order_id]);
+  const invoice = await result(
+    "select public.finalize_invoice($1, $2, $3, $4) as payload",
+    [ids.invoiceKey, saved.payload.order_id, claimed.payload.version, review.payload.price_token],
+  );
+  const replay = await result(
+    "select public.finalize_invoice($1, $2, $3, $4) as payload",
+    [ids.invoiceKey, saved.payload.order_id, claimed.payload.version, review.payload.price_token],
+  );
+  assert.equal(replay.payload.invoice_id, invoice.payload.invoice_id, "invoice finalization must be idempotent");
+
+  await database.exec("reset role");
+  const invoiceCount = await database.query("select count(*)::int as count from public.invoices");
+  const stock = await database.query("select quantity::text as quantity from public.inventory where product_id = $1", [ids.product]);
+  assert.equal(invoiceCount.rows[0].count, 1, "a retried invoice request must create one invoice");
+  assert.equal(stock.rows[0].quantity, "2.000", "the finalized sale must deduct stock exactly once");
+
+  console.log(`Applied ${migrations.length} migrations and verified isolated invoice idempotency and stock deduction.`);
+} finally {
+  await database.close();
+}
