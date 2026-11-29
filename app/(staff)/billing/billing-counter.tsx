@@ -32,8 +32,8 @@ const field = "min-w-0 rounded-lg border border-input bg-card px-3 py-2";
 
 const statusLabels: Record<OrderStatus, string> = {
   DRAFT: "Draft",
-  SUBMITTED: "Waiting",
-  PROCESSING: "In progress",
+  SUBMITTED: "Pending",
+  PROCESSING: "Claimed",
   COMPLETED: "Completed",
   CANCELLED: "Cancelled",
 };
@@ -87,6 +87,17 @@ export function BillingCounter({ storeId, userId, isAdmin, timeZone }: { storeId
   const ownsClaim = order?.status === "PROCESSING" && order.claimed_by === userId;
   const canRelease = order?.status === "PROCESSING" && (ownsClaim || isAdmin);
   const reviewed = review?.order_id === selected && review.version === order?.version;
+  let finalizeHint = "";
+  if (busy) finalizeHint = "Saving the current action…";
+  else if (pending) finalizeHint = "Retry the pending action before continuing.";
+  else if (order?.status === "SUBMITTED") finalizeHint = "Claim this order to edit items and finalize the bill.";
+  else if (order?.status === "PROCESSING" && !ownsClaim) finalizeHint = "Another biller has claimed this order.";
+  else if (!reviewed || !review) finalizeHint = "Load current order details to review the bill.";
+  else if (editing) finalizeHint = "Save your item changes before finalizing.";
+  else if (!review.items.length) finalizeHint = "Add at least one item.";
+  else if (review.items.some((item) => !item.available)) finalizeHint = "Adjust the items with stock warnings.";
+  else if (!confirmed) finalizeHint = "Confirm the current prices and total.";
+  const readyToFinalize = Boolean(ownsClaim && !finalizeHint);
   const dateFormat = new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeStyle: "short", timeZone: storeTimeZone(timeZone) });
 
   function playNotification() {
@@ -251,7 +262,9 @@ export function BillingCounter({ storeId, userId, isAdmin, timeZone }: { storeId
       if (cause instanceof BillingError && !cause.uncertain) {
         localStorage.removeItem(storageKey);
         setPending(undefined);
-        if (cause.code === "PRICE_CHANGED" && action.orderId) await loadReview(action.orderId);
+        if ((cause.code === "PRICE_CHANGED" || cause.code === "INSUFFICIENT_STOCK") && action.orderId) {
+          await loadReview(action.orderId);
+        }
       }
     } finally {
       actionInFlight.current = false;
@@ -340,7 +353,10 @@ export function BillingCounter({ storeId, userId, isAdmin, timeZone }: { storeId
           <h2 className="text-lg font-semibold">Order review</h2>
           {!order && <p className="text-muted-foreground">Select an incoming order to review it.</p>}
           {order && <>
-            <p className="break-words text-sm text-muted-foreground">Order <span title={order.id}>#{shortId(order.id)}</span> · {order.helper_name} · {statusLabels[order.status]}</p>
+            <p className="break-words text-sm text-muted-foreground">Order <span title={order.id}>#{shortId(order.id)}</span> · {order.helper_name}</p>
+            <p aria-live="polite" className={readyToFinalize ? "text-sm font-semibold text-emerald-800" : "text-sm font-semibold"}>
+              {readyToFinalize ? "Ready to finalize" : statusLabels[order.status]}
+            </p>
             <div className="flex flex-wrap gap-2">
               {order.status === "SUBMITTED" && <button className={primary} disabled={busy || !!pending} onClick={() => transition("CLAIM")}>Claim order</button>}
               {canRelease && <button className={button} disabled={busy || !!pending} onClick={() => transition("RELEASE")}>Release order</button>}
@@ -413,21 +429,30 @@ export function BillingCounter({ storeId, userId, isAdmin, timeZone }: { storeId
         </section>
         <aside className="space-y-3 rounded-xl border border-border bg-card p-4 lg:col-start-2 xl:col-start-auto xl:sticky xl:top-6">
           <h2 className="text-lg font-semibold">Bill summary</h2>
-          {!reviewed || !review || !order ? <p className="text-sm text-muted-foreground">Select an order to see its total.</p> : <>
+          {!reviewed || !review || !order ? <p className="text-sm text-muted-foreground">
+            {order ? (reviewLoading ? "Loading the current total…" : "Current total unavailable.") : "Select an order to see its total."}
+          </p> : <>
             <dl className="space-y-2 text-sm">
               <div className="flex justify-between gap-2"><dt>Subtotal</dt><dd>{formatInr(review.subtotal)}</dd></div>
               <div className="flex justify-between gap-2"><dt>Tax</dt><dd>{formatInr(review.tax_total)}</dd></div>
               <div className="flex flex-wrap justify-between gap-2 border-t border-border pt-2 text-lg font-semibold"><dt>Total</dt><dd>{formatInr(review.total)}</dd></div>
             </dl>
             <p className="text-xs text-muted-foreground">Catalogue prices {review.prices_include_tax ? "include" : "exclude"} configured taxes.</p>
-            {editing && <p className="text-sm text-muted-foreground">Save item changes to update the total.</p>}
-            {ownsClaim && !editing && <div className="space-y-2">
-              <label className="flex min-h-11 items-center gap-2 text-sm"><input type="checkbox" checked={confirmed} onChange={(event) => setConfirmed(event.target.checked)} /> Confirm current prices and total</label>
-              <button className={`${primary} w-full`} disabled={busy || !!pending || !confirmed || !review.items.length || review.items.some((item) => !item.available)}
-                onClick={() => void act({ operation: "FINALIZE_INVOICE", key: crypto.randomUUID(), orderId: order.id,
-                  expectedVersion: review.version, priceToken: review.price_token })}>Finalize invoice</button>
-            </div>}
           </>}
+          {order && (order.status === "SUBMITTED" || order.status === "PROCESSING") && <div className="space-y-2">
+            {ownsClaim && reviewed && !editing && <label className="flex min-h-11 items-center gap-2 text-sm">
+              <input type="checkbox" checked={confirmed} disabled={busy || !!pending} onChange={(event) => setConfirmed(event.target.checked)} />
+              Confirm current prices and total
+            </label>}
+            {finalizeHint && <p id="finalize-hint" className="text-sm text-muted-foreground">{finalizeHint}</p>}
+            {ownsClaim && <button className={`${primary} w-full`} disabled={!readyToFinalize}
+              aria-describedby={finalizeHint ? "finalize-hint" : undefined}
+              onClick={() => {
+                if (!readyToFinalize || !review) return;
+                void act({ operation: "FINALIZE_INVOICE", key: crypto.randomUUID(), orderId: order.id,
+                  expectedVersion: review.version, priceToken: review.price_token });
+              }}>Finalize invoice</button>}
+          </div>}
         </aside>
       </div>
       {isAdmin && <section className="rounded-xl border border-border bg-card p-4">
