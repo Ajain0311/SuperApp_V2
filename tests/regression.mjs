@@ -44,4 +44,12 @@ assert.match(staffLayoutSource, /prefetch=\{false\}/, "Staff layout links must d
 const proxySource = readFileSync(new URL("../proxy.ts", import.meta.url), "utf8");
 assert.match(proxySource, /isApiRoute/, "Proxy must skip duplicate getClaims() on /api/* routes");
 
-console.log("Verified voice, security, build, login, latency, customer dictation, and billing regression guards.");
+// 8. Verify real-time inventory-aware voice & single-channel catalogue sync
+const billingClientSource = readFileSync(new URL("../lib/billing-client.ts", import.meta.url), "utf8");
+assert.match(billingClientSource, /catalogue_changed/, "useOrderUpdates must listen for catalogue_changed broadcasts");
+assert.match(voiceRouteSource, /hasSuppliedTranscript/, "Voice preview route must skip STT when finalized transcript is supplied");
+assert.match(recorderSource, /onLiveTranscript/, "VoiceRecorder must support live streaming transcripts");
+const voicePreviewSource = readFileSync(new URL("../app/(staff)/helper/voice-preview.tsx", import.meta.url), "utf8");
+assert.match(voicePreviewSource, /Insufficient stock/, "HelperVoicePreview must warn on insufficient stock");
+
+console.log("Verified voice, security, build, login, latency, realtime inventory, customer dictation, and billing regression guards.");

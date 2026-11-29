@@ -79,14 +79,21 @@ export async function POST(request: Request) {
   const mode = voiceMode.safeParse(dictating ? "CREATE_ORDER" : form.get("mode"));
   const language = languages.safeParse(form.get("language") ?? "hinglish");
   const audio = form.get("audio");
-  if (!mode.success || !language.success || !(audio instanceof File)) return failure("INVALID_INPUT", 400);
+  const suppliedTranscript = form.get("transcript");
+  const hasSuppliedTranscript = typeof suppliedTranscript === "string" && suppliedTranscript.trim().length > 0 && suppliedTranscript.length <= 12_000;
+  if (!mode.success || !language.success || (!(audio instanceof File) && !hasSuppliedTranscript)) return failure("INVALID_INPUT", 400);
   if (mode.data !== "CREATE_ORDER" && staff.role !== "ADMIN") return failure("FORBIDDEN", 403);
 
   const processingStarted = performance.now();
-  const speech = await speechToText.transcribe(audio, language.data);
-  if (!speech.ok) return providerFailure(speech);
+  let rawTranscript = "";
+  if (hasSuppliedTranscript) {
+    rawTranscript = suppliedTranscript.trim();
+  } else if (audio instanceof File) {
+    const speech = await speechToText.transcribe(audio, language.data);
+    if (!speech.ok) return providerFailure(speech);
+    rawTranscript = speech.data.text;
+  }
 
-  const rawTranscript = speech.data.text;
   if (dictating) {
     let normalized = normalizeTextToIndianEnglish(rawTranscript);
     let normDur = 0;
@@ -102,8 +109,13 @@ export async function POST(request: Request) {
     const timing = normDur ? `stt;dur=${sttDur.toFixed(1)}, norm;dur=${normDur.toFixed(1)}` : `stt;dur=${sttDur.toFixed(1)}`;
     return reply({ data: { transcript: normalized } }, 200, { "Server-Timing": timing });
   }
-  const parsed = await structuredExtraction.extract(rawTranscript, mode.data);
-  if (!parsed.ok) return providerFailure(parsed, cleanLatin(rawTranscript) ?? undefined);
+  let normalizedInput = rawTranscript;
+  if (hasUnsupportedScript(normalizedInput)) {
+    const preclean = normalizeTextToIndianEnglish(normalizedInput);
+    normalizedInput = preclean;
+  }
+  const parsed = await structuredExtraction.extract(normalizedInput, mode.data);
+  if (!parsed.ok) return providerFailure(parsed, cleanLatin(normalizedInput) ?? undefined);
   const matchingStarted = performance.now();
   const transcript = cleanLatin(parsed.data.normalized_transcript) ?? cleanLatin(rawTranscript);
   if (!transcript) return failure("AI_UNSUPPORTED_SCRIPT", 422);

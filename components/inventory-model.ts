@@ -1,4 +1,5 @@
 import type { VoiceExtraction } from "@/lib/voice-contract";
+import { broadcastStoreCatalogueChange } from "@/lib/billing-client";
 import { mutation } from "@/lib/contracts";
 
 type Numeric = number | string;
@@ -130,5 +131,6 @@ export async function submitOperation(input: Record<string, unknown>, retry: { c
       : "Could not confirm the save. Submit the same values to retry safely."));
   }
   retry.current = undefined;
+  void broadcastStoreCatalogueChange();
   return result.data;
 }

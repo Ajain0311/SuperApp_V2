@@ -2,12 +2,33 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Mic, Square } from "lucide-react";
+import { hasUnsupportedScript, normalizeTextToIndianEnglish } from "@/lib/voice-field";
+
+type BrowserSpeechEvent = {
+  results: ArrayLike<ArrayLike<{ transcript: string }> & { isFinal?: boolean }>;
+};
+type BrowserSpeechRecognition = {
+  continuous: boolean;
+  interimResults: boolean;
+  lang: string;
+  onresult: ((event: BrowserSpeechEvent) => void) | null;
+  onerror: (() => void) | null;
+  start: () => void;
+  stop: () => void;
+  abort: () => void;
+};
+type SpeechRecognitionWindow = Window & {
+  SpeechRecognition?: new () => BrowserSpeechRecognition;
+  webkitSpeechRecognition?: new () => BrowserSpeechRecognition;
+};
 
 const maxSeconds = 60;
 let microphoneOwner: AbortController | undefined;
 
-export function VoiceRecorder({ onAudio, onReset, disabled = false, quick = false, compactLabel }: {
+export function VoiceRecorder({ onAudio, onLiveTranscript, onTranscriptReady, onReset, disabled = false, quick = false, compactLabel }: {
   onAudio: (audio: Blob, signal: AbortSignal) => Promise<void>;
+  onLiveTranscript?: (text: string) => void;
+  onTranscriptReady?: (transcript: string, fallbackAudio: Blob, signal: AbortSignal) => Promise<void>;
   onReset?: () => void;
   disabled?: boolean;
   quick?: boolean;
@@ -19,6 +40,9 @@ export function VoiceRecorder({ onAudio, onReset, disabled = false, quick = fals
   const [preview, setPreview] = useState("");
   const [error, setError] = useState("");
   const recorder = useRef<MediaRecorder>(null);
+  const recognition = useRef<BrowserSpeechRecognition | null>(null);
+  const liveTextRef = useRef("");
+  const recognitionErrorRef = useRef(false);
   const stream = useRef<MediaStream>(null);
   const request = useRef<AbortController>(null);
   const capture = useRef<AbortController>(null);
@@ -27,6 +51,7 @@ export function VoiceRecorder({ onAudio, onReset, disabled = false, quick = fals
   useEffect(() => () => {
     capture.current?.abort();
     request.current?.abort();
+    try { recognition.current?.abort(); } catch { /* ignore */ }
     stream.current?.getTracks().forEach((track) => track.stop());
     if (previewUrl.current) URL.revokeObjectURL(previewUrl.current);
   }, []);
@@ -87,6 +112,7 @@ export function VoiceRecorder({ onAudio, onReset, disabled = false, quick = fals
       };
       current.onstop = () => {
         release();
+        try { recognition.current?.stop(); } catch { /* ignore */ }
         microphone.getTracks().forEach((track) => track.stop());
         if (controller.signal.aborted) return;
         const recording = new Blob(chunks, { type: current.mimeType || chunks[0]?.type || "audio/webm" });
@@ -107,10 +133,47 @@ export function VoiceRecorder({ onAudio, onReset, disabled = false, quick = fals
       };
       current.onerror = () => {
         controller.abort();
+        try { recognition.current?.abort(); } catch { /* ignore */ }
         microphone.getTracks().forEach((track) => track.stop());
         setError("Recording stopped unexpectedly. Try again.");
         setState("idle");
       };
+      liveTextRef.current = "";
+      recognitionErrorRef.current = false;
+      if (onLiveTranscript || onTranscriptReady) {
+        const w = window as SpeechRecognitionWindow;
+        const Recognition = w.SpeechRecognition ?? w.webkitSpeechRecognition;
+        if (Recognition) {
+          try {
+            const speech = new Recognition();
+            speech.continuous = true;
+            speech.interimResults = true;
+            speech.lang = "en-IN";
+            speech.onresult = (event) => {
+              if (controller.signal.aborted) return;
+              const pieces: string[] = [];
+              for (let i = 0; i < event.results.length; i++) {
+                const seg = event.results[i]?.[0]?.transcript;
+                if (seg) pieces.push(seg);
+              }
+              const joined = pieces.join(" ").trim();
+              if (!joined) return;
+              const normalized = normalizeTextToIndianEnglish(joined);
+              if (normalized && !hasUnsupportedScript(normalized)) {
+                liveTextRef.current = normalized;
+                onLiveTranscript?.(normalized);
+              }
+            };
+            speech.onerror = () => {
+              recognitionErrorRef.current = true;
+            };
+            recognition.current = speech;
+            speech.start();
+          } catch {
+            recognitionErrorRef.current = true;
+          }
+        }
+      }
       current.start();
       setState("recording");
     } catch (cause) {
@@ -136,6 +199,8 @@ export function VoiceRecorder({ onAudio, onReset, disabled = false, quick = fals
   function cancel() {
     capture.current?.abort();
     request.current?.abort();
+    try { recognition.current?.abort(); } catch { /* ignore */ }
+    liveTextRef.current = "";
     if (recorder.current?.state === "recording") recorder.current.stop();
     stream.current?.getTracks().forEach((track) => track.stop());
     setAudio(undefined);
@@ -154,7 +219,12 @@ export function VoiceRecorder({ onAudio, onReset, disabled = false, quick = fals
     setState("processing");
     setError("");
     try {
-      await onAudio(recording, controller.signal);
+      const liveText = liveTextRef.current.trim();
+      if (onTranscriptReady && liveText && !recognitionErrorRef.current && !hasUnsupportedScript(liveText)) {
+        await onTranscriptReady(liveText, recording, controller.signal);
+      } else {
+        await onAudio(recording, controller.signal);
+      }
       if (compactLabel && !controller.signal.aborted) {
         setAudio(undefined);
         if (previewUrl.current) URL.revokeObjectURL(previewUrl.current);

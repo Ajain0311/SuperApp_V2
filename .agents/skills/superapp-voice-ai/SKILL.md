@@ -19,6 +19,7 @@ description: >-
 - Distinguish registration, restocking, reconciliation, pricing, and customer order commands.
 - **Permanent Voice Language Policy:** Accept Indian English, Hindi, Hinglish, and Indian accents automatically without requiring workers to pick a language. All visible transcripts, extractions, and voice-filled fields must output **Indian English in Roman/Latin script with standard Arabic digits (`0-9`) only** — never Urdu, Arabic, Devanagari, or other unsupported scripts. Preserve customer names, surnames, brands, variants, and SKUs.
 - Reuse the single existing structured extraction call to normalize product/order commands into Indian English; use `DICTATE_FIELD` (STT + deterministic normalizer, invoking lightweight script normalization only if non-Latin script is detected) for field dictation, and reject unnormalizable unsupported scripts cleanly rather than corrupting fields.
+- Integrate with the authenticated in-memory store catalogue (`lib/helper-search.ts`) for instant (<100 ms) progressive suggestions during speech without per-word network/LLM calls, skip repeat Groq STT when clean finalized browser transcription succeeds (preserving Groq Whisper fallback), and display stock-aware warnings (including current basket quantities) without ever overriding DB stock/price authority.
 - Never invent attributes, quantities, or prices, and never mutate inventory directly.
 
 ## Constraints

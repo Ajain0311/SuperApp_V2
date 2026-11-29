@@ -5,7 +5,7 @@ import { storeTimeZone } from "@/lib/store-timezone";
 import Link from "next/link";
 import { Bell, BellOff, RefreshCw } from "lucide-react";
 import { useEffect, useEffectEvent, useMemo, useRef, useState, type FormEvent } from "react";
-import { BillingError, formatInr, orderRequest, useOrderUpdates, type OrderStatus } from "@/lib/billing-client";
+import { BillingError, broadcastStoreCatalogueChange, formatInr, orderRequest, useOrderUpdates, type OrderStatus, type UpdateScope } from "@/lib/billing-client";
 import { createSupabaseBrowserClient } from "@/lib/supabase/browser";
 import type { Candidate } from "@/components/inventory-model";
 
@@ -117,8 +117,14 @@ export function BillingCounter({ storeId, userId, isAdmin, timeZone }: { storeId
     oscillator.stop(context.currentTime + 0.2);
   }
 
-  async function refresh(page = historyPage) {
+  async function refresh(page = historyPage, scope: UpdateScope = "all") {
     if (signingOut.current) return;
+    if (scope === "catalogue") {
+      if (selected && !editing && !actionInFlight.current && !pending) {
+        void loadReview(selected);
+      }
+      return;
+    }
     if (!initialized) {
       try {
         const saved = localStorage.getItem(storageKey);
@@ -168,12 +174,12 @@ export function BillingCounter({ storeId, userId, isAdmin, timeZone }: { storeId
     setHistoryPage(page);
     setQueueError("");
     const latest = [...next, ...(other?.data ?? [])].find((entry) => entry.id === selected);
-    if (latest && order && latest.version !== order.version && !editing && !actionInFlight.current && !pending) {
+    if (latest && ((order && latest.version !== order.version) || scope === "all") && !editing && !actionInFlight.current && !pending) {
       void loadReview(latest.id);
     }
   }
 
-  useOrderUpdates(storeId, refresh);
+  useOrderUpdates(storeId, (scope) => void refresh(historyPage, scope));
 
   const refreshFromKeyboard = useEffectEvent(() => void refresh());
   useEffect(() => {
@@ -255,7 +261,10 @@ export function BillingCounter({ storeId, userId, isAdmin, timeZone }: { storeId
       if (signingOut.current) return;
       localStorage.removeItem(storageKey);
       setPending(undefined);
-      if (result.invoice_id) setInvoiceId(result.invoice_id);
+      if (result.invoice_id) {
+        setInvoiceId(result.invoice_id);
+        void broadcastStoreCatalogueChange(storeId);
+      }
       if (result.invoice_id || action.action === "CANCEL") {
         setSelected("");
         setReview(undefined);

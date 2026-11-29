@@ -5,10 +5,10 @@ import { Minus, Plus, Search, Mic, Send } from "lucide-react";
 import { productLabel } from "@/components/inventory-model";
 import { Card } from "@/components/ui/card";
 import { FieldMic } from "@/components/field-mic";
-import { BillingError, formatInr, orderRequest, useOrderUpdates, type OrderResult } from "@/lib/billing-client";
+import { BillingError, formatInr, orderRequest, useOrderUpdates, type OrderResult, type UpdateScope } from "@/lib/billing-client";
 import { applyBasketChanges, estimatedTotal, stepQuantity, validQuantity, type BasketItem } from "./basket";
 import { findProducts, readBasket, readOwnOrders, type SavedOrder } from "./helper-order-data";
-import { loadHelperCatalogue, localMatches } from "@/lib/helper-search";
+import { assessStock, localMatches, syncHelperCatalogue, type CatalogueEntry } from "@/lib/helper-search";
 import { HelperVoicePreview, type VoiceOrderChange, type VoiceOrderProduct } from "./voice-preview";
 
 type Customer = { name: string; mobile: string; notes: string };
@@ -77,34 +77,20 @@ function message(error: unknown, fallback: string) {
   return error instanceof Error ? error.message : fallback;
 }
 
-function ManualSearch({ storeId, onApply, offline }: { storeId: string; onApply: (changes: VoiceOrderChange[]) => string | undefined; offline: boolean }) {
+function ManualSearch({ storeId, onApply, offline, catalogue, basket }: {
+  storeId: string;
+  onApply: (changes: VoiceOrderChange[]) => string | undefined;
+  offline: boolean;
+  catalogue: CatalogueEntry[] | null;
+  basket: BasketItem[];
+}) {
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<VoiceOrderProduct[] | null>(null);
   const [searching, setSearching] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const searchSeq = useRef(0);
-  const [catalogue, setCatalogue] = useState<Awaited<ReturnType<typeof loadHelperCatalogue>>>(null);
-  useEffect(() => {
-    const controller = new AbortController();
-    let active = true;
-    let generation = 0;
-    const refresh = () => {
-      const current = ++generation;
-      void loadHelperCatalogue(storeId, controller.signal).then(rows => {
-        if (active && current === generation) setCatalogue(rows);
-      }).catch(() => { if (active && current === generation) setCatalogue(null); });
-    };
-    refresh();
-    const timer = window.setInterval(refresh, 60_000);
-    window.addEventListener("focus", refresh);
-    return () => {
-      active = false;
-      controller.abort();
-      window.clearInterval(timer);
-      window.removeEventListener("focus", refresh);
-    };
-  }, [storeId]);
+  const basketById = new Map(basket.map((item) => [item.product.product_id, item.quantity]));
 
   const runSearch = useCallback(async (raw: string) => {
     const trimmed = raw.trim();
@@ -140,6 +126,13 @@ function ManualSearch({ storeId, onApply, offline }: { storeId: string; onApply:
   }
 
   function add(product: VoiceOrderProduct) {
+    const inBasket = basketById.get(product.product_id) ?? 0;
+    const stock = assessStock(product, "1", inBasket);
+    if (stock.outOfStock || stock.insufficient) {
+      setError(`Requested: 1 ${product.selling_unit}${stock.inBasket > 0 ? ` (+ ${stock.inBasket} in basket)` : ""} · Available: ${stock.available ?? 0} ${product.selling_unit} · Insufficient stock.`);
+      setNotice("");
+      return;
+    }
     const result = onApply([{ action: "ADD", product, quantity: "1" }]);
     setError(result ?? "");
     setNotice(result ? "" : `Added ${productLabel(product)}.`);
@@ -170,18 +163,28 @@ function ManualSearch({ storeId, onApply, offline }: { storeId: string; onApply:
       {results?.length === 0 && <p className="text-sm">No available catalogue matches.</p>}
       {results?.length ? (
         <ul className="divide-y">
-          {results.map((product) => (
-            <li key={product.product_id} className="flex items-center justify-between gap-3 py-2">
-              <div className="min-w-0">
-                <p className="font-medium">{productLabel(product)}</p>
-                <p className="break-words text-sm text-muted-foreground">
-                  {product.sku_code} · {product.selling_price == null ? "—" : formatInr(product.selling_price)} per {product.selling_unit}
-                  {product.quantity_on_hand != null && ` · ${product.quantity_on_hand} in stock`}
-                </p>
-              </div>
-              <button type="button" className={secondary} onClick={() => add(product)} aria-label={`Add ${productLabel(product)}`}>Add</button>
-            </li>
-          ))}
+          {results.map((product) => {
+            const stock = assessStock(product, "1", basketById.get(product.product_id) ?? 0);
+            return (
+              <li key={product.product_id} className="flex items-center justify-between gap-3 py-2">
+                <div className="min-w-0">
+                  <p className="font-medium">{productLabel(product)}</p>
+                  <p className="break-words text-sm text-muted-foreground">
+                    {product.sku_code} · {product.selling_price == null ? "—" : formatInr(product.selling_price)} per {product.selling_unit}
+                    {product.quantity_on_hand != null && (
+                      <span className={stock.outOfStock ? "ml-1 font-semibold text-destructive" : undefined}>
+                        {stock.outOfStock ? " · Out of stock" : ` · ${product.quantity_on_hand} in stock`}
+                      </span>
+                    )}
+                  </p>
+                </div>
+                <button type="button" className={secondary} disabled={stock.outOfStock || stock.insufficient}
+                  onClick={() => add(product)} aria-label={`Add ${productLabel(product)}`}>
+                  {stock.outOfStock ? "Out of stock" : "Add"}
+                </button>
+              </li>
+            );
+          })}
         </ul>
       ) : null}
     </Card>
@@ -212,21 +215,82 @@ export function HelperOrders({ storeId, userId }: { storeId: string; userId: str
   const [cancelReason, setCancelReason] = useState("");
   const [showCancel, setShowCancel] = useState(false);
   const [entryMode, setEntryMode] = useState<"voice" | "search">("voice");
+  const [catalogue, setCatalogue] = useState<CatalogueEntry[] | null>(null);
+  const [catalogueStale, setCatalogueStale] = useState(false);
+  const catalogueSequence = useRef(0);
 
-  const refresh = useCallback(async () => {
-    const sequence = ++refreshSequence.current;
-    try {
-      const data = await readOwnOrders(storeId, userId);
-      if (sequence !== refreshSequence.current) return;
-      setOrders(data.orders);
-      setPricesIncludeTax(data.pricesIncludeTax);
-      setSyncError("");
-    } catch (error) {
-      if (sequence === refreshSequence.current) setSyncError(message(error, "Could not refresh orders."));
-    } finally {
-      if (sequence === refreshSequence.current) setLoading(false);
+  const syncDraftProducts = useCallback((entries: CatalogueEntry[]) => {
+    const byId = new Map(entries.map((entry) => [entry.product.product_id, entry.product]));
+    let changed = false;
+    const nextDrafts: Record<string, Draft> = {};
+    for (const [id, draft] of Object.entries(draftsRef.current)) {
+      if (draft.pending || !draft.items.length) {
+        nextDrafts[id] = draft;
+        continue;
+      }
+      const nextItems = draft.items.map((line) => {
+        const fresh = byId.get(line.product.product_id);
+        if (!fresh) {
+          if (line.product.quantity_on_hand !== 0) {
+            changed = true;
+            return { ...line, product: { ...line.product, quantity_on_hand: 0 } };
+          }
+          return line;
+        }
+        if (fresh.selling_price !== line.product.selling_price || fresh.quantity_on_hand !== line.product.quantity_on_hand || fresh.name !== line.product.name) {
+          changed = true;
+          return { ...line, product: fresh };
+        }
+        return line;
+      });
+      nextDrafts[id] = changed ? { ...draft, items: nextItems } : draft;
     }
-  }, [storeId, userId]);
+    if (changed) {
+      draftsRef.current = nextDrafts;
+      setDrafts(nextDrafts);
+    }
+  }, []);
+
+  const refreshCatalogue = useCallback(async () => {
+    const seq = ++catalogueSequence.current;
+    try {
+      const synced = await syncHelperCatalogue(storeId);
+      if (seq !== catalogueSequence.current) return;
+      if (synced.status === "ok") {
+        setCatalogue(synced.entries);
+        setCatalogueStale(false);
+        syncDraftProducts(synced.entries);
+      } else if (synced.status === "too_large") {
+        setCatalogue(null);
+        setCatalogueStale(false);
+      } else {
+        setCatalogueStale(true);
+      }
+    } catch {
+      if (seq === catalogueSequence.current) setCatalogueStale(true);
+    }
+  }, [storeId, syncDraftProducts]);
+
+  const refresh = useCallback(async (scope: UpdateScope = "all") => {
+    if (scope !== "catalogue") {
+      const sequence = ++refreshSequence.current;
+      try {
+        const data = await readOwnOrders(storeId, userId);
+        if (sequence === refreshSequence.current) {
+          setOrders(data.orders);
+          setPricesIncludeTax(data.pricesIncludeTax);
+          setSyncError("");
+        }
+      } catch (error) {
+        if (sequence === refreshSequence.current) setSyncError(message(error, "Could not refresh orders."));
+      } finally {
+        if (sequence === refreshSequence.current) setLoading(false);
+      }
+    }
+    if (scope === "catalogue" || scope === "all") {
+      await refreshCatalogue();
+    }
+  }, [storeId, userId, refreshCatalogue]);
 
   useOrderUpdates(storeId, refresh);
 
@@ -480,6 +544,12 @@ export function HelperOrders({ storeId, userId }: { storeId: string; userId: str
           <button className={secondary} type="button" onClick={() => void refresh()}>Refresh orders</button>
         </div>
       )}
+      {catalogueStale && online && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">
+          <p role="status">Live inventory sync failed — displayed stock and prices may be out of date.</p>
+          <button className={secondary} type="button" onClick={() => void refresh("catalogue")}>Refresh catalogue</button>
+        </div>
+      )}
       <details id="active-drafts" className="scroll-mt-24 space-y-2">
         <summary className="cursor-pointer text-sm font-semibold">Recover or switch drafts ({activeDrafts.length + savedDrafts.length})</summary>
         {loading && <p role="status" className="text-sm">Loading saved orders…</p>}
@@ -520,10 +590,11 @@ export function HelperOrders({ storeId, userId }: { storeId: string; userId: str
               onClick={() => setEntryMode("search")}><Search size={16} aria-hidden="true" /> Find products</button>
           </div>
           <div hidden={entryMode !== "voice"}>
-            <HelperVoicePreview onApply={apply} offline={!online} onManual={() => setEntryMode("search")} />
+            <HelperVoicePreview onApply={apply} offline={!online} onManual={() => setEntryMode("search")}
+              catalogue={catalogue} catalogueStale={catalogueStale} basket={items} />
           </div>
           <div hidden={entryMode !== "search"}>
-            <ManualSearch storeId={storeId} onApply={apply} offline={!online} />
+            <ManualSearch storeId={storeId} onApply={apply} offline={!online} catalogue={catalogue} basket={items} />
           </div>
         </div>
       )}
@@ -557,6 +628,7 @@ export function HelperOrders({ storeId, userId }: { storeId: string; userId: str
             <ul className="divide-y">
               {items.map(({ product, quantity }) => {
                 const quantityValid = validQuantity(quantity, product.selling_unit);
+                const stockCheck = canEdit ? assessStock(product, quantityValid ? quantity : null, 0) : null;
                 const lower = stepQuantity(quantity, product.selling_unit, -1);
                 const higher = stepQuantity(quantity, product.selling_unit, 1);
                 return (
@@ -567,7 +639,13 @@ export function HelperOrders({ storeId, userId }: { storeId: string; userId: str
                         {canEdit && ` · ${product.selling_price == null ? "—" : formatInr(product.selling_price)} per ${product.selling_unit}`}
                       </p>
                       {canEdit && product.quantity_on_hand != null && (
-                        <p className="text-sm text-muted-foreground">In stock when checked: {product.quantity_on_hand} {product.selling_unit}</p>
+                        <p className={`text-sm ${stockCheck?.outOfStock || stockCheck?.insufficient ? "font-semibold text-destructive" : "text-muted-foreground"}`}>
+                          {stockCheck?.outOfStock
+                            ? `Out of stock (0 ${product.selling_unit} available)`
+                            : stockCheck?.insufficient
+                              ? `Requested: ${quantity} ${product.selling_unit} · Available: ${stockCheck.available} ${product.selling_unit} · Insufficient stock`
+                              : `In stock when checked: ${product.quantity_on_hand} ${product.selling_unit}`}
+                        </p>
                       )}
                     </div>
                     {canEdit ? (

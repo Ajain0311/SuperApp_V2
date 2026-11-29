@@ -1,10 +1,14 @@
 "use client";
 
 import { signOut } from "@/app/login/actions";
+import { setActiveStoreBroadcast } from "@/lib/billing-client";
 import { useEffect, useState } from "react";
 
 export function StaffControls({ role, displayName, storeId, userId }: { role: string; displayName?: string; storeId: string; userId: string }) {
   const [offline, setOffline] = useState(false);
+  useEffect(() => {
+    setActiveStoreBroadcast(storeId);
+  }, [storeId]);
   useEffect(() => {
     const update = () => setOffline(!navigator.onLine);
     update();

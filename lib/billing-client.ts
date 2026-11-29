@@ -50,33 +50,80 @@ export async function orderRequest<T>(payload: object): Promise<T> {
   }
 }
 
-export function useOrderUpdates(storeId: string, refresh: () => void) {
+export type UpdateScope = "orders" | "catalogue" | "all";
+
+let activeStoreId = "";
+
+export function setActiveStoreBroadcast(storeId: string) {
+  activeStoreId = storeId;
+}
+
+export async function broadcastStoreCatalogueChange(storeId = activeStoreId) {
+  if (!storeId) return;
+  const supabase = createSupabaseBrowserClient();
+  if (!supabase) return;
+  const topic = `store:${storeId}:updates`;
+  const existing = supabase.getChannels().find((channel) => channel.topic === `realtime:${topic}`);
+  if (existing) {
+    await existing.send({ type: "broadcast", event: "catalogue_changed", payload: {} }).catch(() => undefined);
+    return;
+  }
+  const channel = supabase.channel(topic);
+  await new Promise<void>((resolve) => {
+    const timeout = window.setTimeout(() => {
+      void supabase.removeChannel(channel);
+      resolve();
+    }, 2000);
+    channel.subscribe(async (status) => {
+      if (status !== "SUBSCRIBED") return;
+      window.clearTimeout(timeout);
+      await channel.send({ type: "broadcast", event: "catalogue_changed", payload: {} }).catch(() => undefined);
+      await supabase.removeChannel(channel);
+      resolve();
+    });
+  });
+}
+
+export function useOrderUpdates(storeId: string, refresh: (scope?: UpdateScope) => void) {
   const invalidate = useEffectEvent(refresh);
   useEffect(() => {
+    setActiveStoreBroadcast(storeId);
     const supabase = createSupabaseBrowserClient();
     let timerId: number | undefined;
+    let pendingScope: UpdateScope | undefined;
     let lastLoadedAt = 0;
-    const reload = (immediate = false) => {
+    const mergeScope = (a: UpdateScope | undefined, b: UpdateScope): UpdateScope =>
+      a === "all" || b === "all" || (a && a !== b) ? "all" : b;
+    const reload = (immediate = false, scope: UpdateScope = "all") => {
       const now = Date.now();
       if (immediate || now - lastLoadedAt > 300) {
         lastLoadedAt = now;
-        invalidate();
+        const merged = mergeScope(pendingScope, scope);
+        pendingScope = undefined;
+        invalidate(merged);
         return;
       }
+      pendingScope = mergeScope(pendingScope, scope);
       if (timerId) window.clearTimeout(timerId);
       timerId = window.setTimeout(() => {
         lastLoadedAt = Date.now();
-        invalidate();
+        const merged = pendingScope ?? scope;
+        pendingScope = undefined;
+        invalidate(merged);
       }, 200);
     };
-    reload(true);
-    const channel = supabase?.channel(`orders:${storeId}:${crypto.randomUUID()}`)
-      .on("postgres_changes", { event: "*", schema: "public", table: "orders", filter: `store_id=eq.${storeId}` }, () => reload())
+    reload(true, "all");
+    const channel = supabase?.channel(`store:${storeId}:updates`)
+      .on("postgres_changes", { event: "*", schema: "public", table: "orders", filter: `store_id=eq.${storeId}` }, (payload) => {
+        const nextStatus = (payload.new as { status?: string } | null)?.status;
+        reload(false, nextStatus === "COMPLETED" ? "all" : "orders");
+      })
+      .on("broadcast", { event: "catalogue_changed" }, () => reload(false, "catalogue"))
       .subscribe((status) => {
-        if (status === "SUBSCRIBED") reload();
+        if (status === "SUBSCRIBED") reload(false, "all");
       });
-    const timer = window.setInterval(() => reload(), 20_000);
-    const onResume = () => reload();
+    const timer = window.setInterval(() => reload(false, "all"), 20_000);
+    const onResume = () => reload(false, "all");
     window.addEventListener("online", onResume);
     window.addEventListener("focus", onResume);
     return () => {
