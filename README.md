@@ -15,4 +15,3 @@ Run checks with `npm run typecheck`, `npm run lint`, and `npm run build`. The cu
 Apply migrations in filename order. Production deployment and migration procedures are in [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md). Day-to-day usage is in [docs/USER_GUIDE.md](docs/USER_GUIDE.md).
 
 Use [docs/PHYSICAL_UAT.md](docs/PHYSICAL_UAT.md) for the final real-device and printer acceptance session.
-

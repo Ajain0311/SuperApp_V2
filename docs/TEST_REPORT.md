@@ -21,4 +21,3 @@
 - Voice uploads stream with a 4 MiB cap. Operations reject declared JSON payloads above 1 MiB.
 - Private application responses use no-store caching. The service worker caches only the public offline page.
 - Production response headers set CSP, frame denial, MIME sniffing protection, referrer policy and browser permissions policy.
-

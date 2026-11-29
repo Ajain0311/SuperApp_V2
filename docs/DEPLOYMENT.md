@@ -46,4 +46,3 @@ Use an isolated test store or clearly identifiable test products. Do not use sho
 ## Rollback
 
 Roll back the Vercel application to the prior compatible build. Database migrations require a separately verified recovery plan. Do not reverse data migrations on a live database as a quick rollback.
-

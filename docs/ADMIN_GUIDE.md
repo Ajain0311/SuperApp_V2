@@ -7,4 +7,3 @@ Use **Store settings** to set the store name, contact information, address, opti
 Use **Staff & audit** to activate or deactivate existing helpers and billers. Staff roles are assigned only through authorized admin operations. Use the audit history to investigate stock, order and access changes.
 
 The dashboard uses actual authorized database values for today’s sales, invoices, order queue and stock alerts.
-

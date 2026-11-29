@@ -17,4 +17,3 @@ Open the persisted invoice to print an 80 mm receipt or A4 invoice. Reprinting i
 ## All staff
 
 The app shows an offline status when the connection drops. You can continue editing an unsent helper draft. Voice processing, sending orders, inventory changes and final billing require a connection.
-

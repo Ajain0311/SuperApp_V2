@@ -22,4 +22,3 @@ An authorized administrator or operator should retain periodic exports of produc
 ## Operational recovery
 
 Network interruption keeps helper drafts in browser storage until the user sends them. A pending financial request retains its idempotency key for retry. If the AI quota is exhausted or the provider is unavailable, staff use manual product lookup and entry.
-
