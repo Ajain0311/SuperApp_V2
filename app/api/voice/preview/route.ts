@@ -68,7 +68,8 @@ export async function POST(request: Request) {
   const form = await readMultipart(request);
   if (form instanceof Response) return form;
 
-  const mode = voiceMode.safeParse(form.get("mode"));
+  const dictating = form.get("mode") === "DICTATE_FIELD";
+  const mode = voiceMode.safeParse(dictating ? "CREATE_ORDER" : form.get("mode"));
   const language = languages.safeParse(form.get("language") ?? "hinglish");
   const audio = form.get("audio");
   if (!mode.success || !language.success || !(audio instanceof File)) return failure("INVALID_INPUT", 400);
@@ -79,6 +80,11 @@ export async function POST(request: Request) {
   if (!speech.ok) return providerFailure(speech);
 
   const transcript = speech.data.text;
+  if (dictating) {
+    return reply({ data: { transcript } }, 200, {
+      "Server-Timing": `stt;dur=${(performance.now() - processingStarted).toFixed(1)}`,
+    });
+  }
   const parsed = await structuredExtraction.extract(transcript, mode.data);
   if (!parsed.ok) return providerFailure(parsed, transcript);
   const matchingStarted = performance.now();

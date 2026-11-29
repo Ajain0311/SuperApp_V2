@@ -12,7 +12,7 @@ Send `POST /api/operations` with an active Supabase staff session and `Content-T
 | `{operation:"UPDATE_PRICE",key,productId,prices}` | Admin | `update_product_prices`, changes pricing only |
 | `{operation:"PUT_PRODUCT_ALIAS",key,productId,alias,language}` | Admin | `put_product_alias`, records a product synonym |
 | `{operation:"UPDATE_PRODUCT_IDENTITY",key,productId,identity}` | Admin | `update_product_identity`, edits supported labels and barcode without changing SKU or stock |
-| `{operation:"SAVE_ORDER",key,orderId,expectedVersion,items,submit}` | Staff, subject to ownership and order state | `save_order`, returns order ID, state and version |
+| `{operation:"SAVE_ORDER",key,orderId,expectedVersion,items,submit,customer?}` | Staff, subject to ownership and order state | `save_order`, returns order ID, state and version |
 | `{operation:"TRANSITION_ORDER",key,orderId,expectedVersion,action,reason}` | Staff, subject to role, ownership, and order state | `transition_order`, returns order ID, state and version |
 | `{operation:"REVIEW_ORDER",orderId}` | Admin or biller | `review_order`, returns current line prices, taxes, stock, version, and price token |
 | `{operation:"FINALIZE_INVOICE",key,orderId,expectedVersion,priceToken}` | Admin or biller holding the claim, or authorized replay | `finalize_invoice`, returns invoice and totals |
@@ -27,4 +27,4 @@ Order lifecycle is draft → submitted → finalized. Helpers can prepare and su
 ## Read and preview endpoints
 
 - `GET /api/admin/inventory?q=&category=&lowStock=false&page=1` returns admin-only products, categories, recent movements and pagination metadata. Low stock means five or fewer selling units.
-- `POST /api/voice/preview` accepts multipart `audio`, `mode`, and `language` (`hi`, `en`, or `hinglish`). It returns a transcript, validated extraction and candidate arrays. All staff may preview customer orders. Inventory modes require admin. The endpoint never mutates data. Provider errors can include a transcript and the `Retry-After` header.
+- `POST /api/voice/preview` accepts multipart `audio`, `mode`, and `language` (`hi`, `en`, or `hinglish`). Standard modes return a transcript, validated extraction and candidate arrays; `DICTATE_FIELD` returns `{data:{transcript}}` for single-field dictation. All staff may preview customer orders and dictate fields. Inventory modes require admin. The endpoint never mutates data. Provider errors can include a transcript and the `Retry-After` header.

@@ -47,6 +47,11 @@ export const mutation = z.discriminatedUnion("operation", [
   z.strictObject({ operation: z.literal("PUT_PRODUCT_ALIAS"), ...key, productId: z.uuid(), alias: text, language: z.enum(["hi", "en", "hinglish", "local"]) }),
   z.strictObject({
     operation: z.literal("SAVE_ORDER"), ...key,
+    customer: z.strictObject({
+      name: z.string().trim().max(120).nullish(),
+      mobile: z.string().trim().regex(/^(?:[0-9]{10})?$/).nullish(),
+      notes: z.string().trim().max(500).nullish(),
+    }).optional(),
     orderId: z.uuid().nullable(), expectedVersion: z.int().min(1).max(2147483647).nullable(),
     items: z.array(z.strictObject({ product_id: z.uuid(), quantity: positiveQuantity })).max(100),
     submit: z.boolean(),

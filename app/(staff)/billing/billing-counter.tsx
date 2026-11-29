@@ -10,6 +10,7 @@ import { createSupabaseBrowserClient } from "@/lib/supabase/browser";
 import type { Candidate } from "@/components/inventory-model";
 
 type QueueOrder = {
+  customer_name: string | null; customer_mobile: string | null; customer_notes: string | null;
   id: string; helper_name: string; status: OrderStatus; version: number; claimed_by: string | null;
   submitted_at: string | null; estimated_total: string; item_count: number;
 };
@@ -138,7 +139,7 @@ export function BillingCounter({ storeId, userId, isAdmin, timeZone }: { storeId
       return;
     }
     const sequence = ++refreshSequence.current;
-    const ordersForStore = () => supabase.from("orders").select("id,helper_name,status,version,claimed_by,submitted_at,estimated_total:estimated_total::text,item_count")
+    const ordersForStore = () => supabase.from("orders").select("id,helper_name,customer_name,customer_mobile,customer_notes,status,version,claimed_by,submitted_at,estimated_total:estimated_total::text,item_count")
       .eq("store_id", storeId);
     const [orders, invoices, other] = await Promise.all([
       ordersForStore().in("status", ["SUBMITTED", "PROCESSING"]).order("submitted_at").limit(200),
@@ -329,7 +330,7 @@ export function BillingCounter({ storeId, userId, isAdmin, timeZone }: { storeId
       </div>}
       {invoiceId && <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-emerald-300 bg-emerald-50 p-3 text-emerald-950">
         <span>Invoice #{shortId(invoiceId)} finalized.</span>
-        <Link className={primary} href={`/billing/invoices/${invoiceId}`}>Open and print invoice</Link>
+        <Link className={primary} href={`/billing/invoices/${invoiceId}`}>View digital bill</Link>
       </div>}
       <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,19rem)_minmax(0,1fr)_minmax(0,21rem)]">
         <section id="queue" className="scroll-mt-24 rounded-xl border border-border bg-card p-4">
@@ -343,7 +344,7 @@ export function BillingCounter({ storeId, userId, isAdmin, timeZone }: { storeId
                 className="w-full rounded-lg border border-border p-3 text-left aria-pressed:bg-secondary disabled:opacity-60"
                 onClick={() => select(entry)}>
                 <span className="flex flex-wrap items-center justify-between gap-x-2 font-semibold">
-                  <span title={entry.id}>#{shortId(entry.id)}</span><span>{formatInr(entry.estimated_total)}</span>
+                  <span title={entry.id}>{entry.customer_name || "Walk-in"} · #{shortId(entry.id)}</span><span>{formatInr(entry.estimated_total)}</span>
                 </span>
                 <span className="block break-words text-sm">{entry.helper_name} · {entry.item_count} {entry.item_count === 1 ? "product" : "products"}</span>
                 <span className="mt-1 block text-xs text-muted-foreground">
@@ -358,6 +359,8 @@ export function BillingCounter({ storeId, userId, isAdmin, timeZone }: { storeId
           <h2 className="text-lg font-semibold">Order review</h2>
           {!order && <p className="text-muted-foreground">Select an incoming order to review it.</p>}
           {order && <>
+            <p className="font-semibold">{order.customer_name || "Walk-in customer"}{order.customer_mobile && ` · ${order.customer_mobile}`}</p>
+            {order.customer_notes && <p className="whitespace-pre-wrap break-words text-sm">{order.customer_notes}</p>}
             <p className="break-words text-sm text-muted-foreground">Order <span title={order.id}>#{shortId(order.id)}</span> · {order.helper_name}</p>
             <p aria-live="polite" className={readyToFinalize ? "text-sm font-semibold text-emerald-800" : "text-sm font-semibold"}>
               {readyToFinalize ? "Ready to finalize" : statusLabels[order.status]}

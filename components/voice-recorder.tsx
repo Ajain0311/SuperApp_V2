@@ -4,12 +4,14 @@ import { useEffect, useRef, useState } from "react";
 import { Mic, Square } from "lucide-react";
 
 const maxSeconds = 60;
+let microphoneOwner: AbortController | undefined;
 
-export function VoiceRecorder({ onAudio, onReset, disabled = false, quick = false }: {
+export function VoiceRecorder({ onAudio, onReset, disabled = false, quick = false, compactLabel }: {
   onAudio: (audio: Blob, signal: AbortSignal) => Promise<void>;
   onReset?: () => void;
   disabled?: boolean;
   quick?: boolean;
+  compactLabel?: string;
 }) {
   const [state, setState] = useState<"idle" | "permission" | "recording" | "stopping" | "processing">("idle");
   const [seconds, setSeconds] = useState(0);
@@ -47,6 +49,15 @@ export function VoiceRecorder({ onAudio, onReset, disabled = false, quick = fals
       return;
     }
     const controller = new AbortController();
+    if (microphoneOwner && !microphoneOwner.signal.aborted) {
+      setError("Stop or cancel the current recording first.");
+      return;
+    }
+    microphoneOwner = controller;
+    const release = () => {
+      if (microphoneOwner === controller) microphoneOwner = undefined;
+    };
+    controller.signal.addEventListener("abort", release, { once: true });
     capture.current = controller;
     setState("permission");
     setError("");
@@ -73,6 +84,7 @@ export function VoiceRecorder({ onAudio, onReset, disabled = false, quick = fals
         if (data.size) chunks.push(data);
       };
       current.onstop = () => {
+        release();
         microphone.getTracks().forEach((track) => track.stop());
         if (controller.signal.aborted) return;
         const recording = new Blob(chunks, { type: current.mimeType || chunks[0]?.type || "audio/webm" });
@@ -98,6 +110,7 @@ export function VoiceRecorder({ onAudio, onReset, disabled = false, quick = fals
       current.start();
       setState("recording");
     } catch (cause) {
+      release();
       stream.current?.getTracks().forEach((track) => track.stop());
       if (controller.signal.aborted) return;
       const name = cause instanceof DOMException ? cause.name : "";
@@ -138,6 +151,12 @@ export function VoiceRecorder({ onAudio, onReset, disabled = false, quick = fals
     setError("");
     try {
       await onAudio(recording, controller.signal);
+      if (compactLabel && !controller.signal.aborted) {
+        setAudio(undefined);
+        if (previewUrl.current) URL.revokeObjectURL(previewUrl.current);
+        previewUrl.current = "";
+        setPreview("");
+      }
     } catch (cause) {
       if (!controller.signal.aborted) setError(cause instanceof Error ? cause.message : "Could not process the recording. Try again.");
     } finally {
@@ -158,8 +177,8 @@ export function VoiceRecorder({ onAudio, onReset, disabled = false, quick = fals
           {quick && <span role="status" className="text-sm font-medium">Recording</span>}
           <span role="timer" className="tabular-nums">{seconds}s / {maxSeconds}s</span>
         </> : null}
-        {state === "idle" && <button type="button" className={recordButton} disabled={disabled} onClick={() => void start()}>
-          {quick && <Mic size={20} aria-hidden="true" />}{audio ? "Record again" : "Start recording"}
+        {state === "idle" && <button type="button" aria-label={compactLabel} title={compactLabel} className={compactLabel ? "inline-grid size-11 shrink-0 place-items-center rounded-md border border-input text-primary" : recordButton} disabled={disabled} onClick={() => void start()}>
+          {quick && <Mic size={20} aria-hidden="true" />}{!compactLabel && (audio ? "Record again" : "Start recording")}
         </button>}
         {state !== "idle" || audio ? <button type="button" className={button} disabled={disabled && state === "idle"} onClick={cancel}>Cancel</button> : null}
         {state === "idle" && audio && (!quick || error) && <button type="button" className={`${button} bg-primary text-primary-foreground`} disabled={disabled} onClick={() => void transcribe()}>{error ? "Retry transcription" : "Transcribe"}</button>}
@@ -167,8 +186,8 @@ export function VoiceRecorder({ onAudio, onReset, disabled = false, quick = fals
         {state === "stopping" && <span role="status">Preparing audio…</span>}
         {state === "processing" && <span role="status">Processing audio…</span>}
       </div>
-      {quick && state === "idle" && !disabled && !audio && !error && <p className="text-sm text-muted-foreground">Ready to record</p>}
-      {audio && preview && <audio controls src={preview} className="max-w-full" aria-label="Recording preview" />}
+      {quick && !compactLabel && state === "idle" && !disabled && !audio && !error && <p className="text-sm text-muted-foreground">Ready to record</p>}
+      {!compactLabel && audio && preview && <audio controls src={preview} className="max-w-full" aria-label="Recording preview" />}
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
     </div>
   );

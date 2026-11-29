@@ -1,4 +1,5 @@
 import { revalidatePath } from "next/cache";
+import { FieldMic } from "@/components/field-mic";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { requireStaff } from "@/lib/auth";
@@ -46,11 +47,11 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
     {result === "invalid" && <p role="alert" className="text-destructive">Check the store name, GSTIN and time zone. Use a time zone such as Asia/Kolkata.</p>}
     {result === "failed" && <p role="alert" className="text-destructive">Could not save store settings. Try again.</p>}
     <form action={saveSettings} className="grid gap-4 rounded-xl border border-border bg-card p-4 sm:grid-cols-2">
-      {fields.map(([key, label, length]) => <label className="text-sm font-medium" key={key}>
+      {fields.map(([key, label, length]) => <div className="flex items-end gap-1" key={key}><label className="flex-1 text-sm font-medium">
         {label}
         {length === 500 ? <textarea className={fieldClass} name={key} defaultValue={data[key] ?? ""} maxLength={length} rows={3} />
           : <input className={fieldClass} name={key} defaultValue={data[key] ?? ""} maxLength={length} required={key === "name" || key === "timezone"} />}
-      </label>)}
+      </label>{key !== "timezone" && <FieldMic name={key} label={label} />}</div>)}
       <label className="text-sm font-medium">Currency<input className={fieldClass} value={data.currency} readOnly /></label>
       <label className="text-sm font-medium">Default print format<select className={fieldClass} name="default_print_format" defaultValue={data.default_print_format}>
         <option value="thermal">80 mm receipt</option><option value="standard">A4 invoice</option>

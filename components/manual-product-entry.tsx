@@ -3,6 +3,7 @@
 import { useRef, useState, type FormEvent } from "react";
 import { packageUnit, sellingUnit } from "@/lib/contracts";
 import { Card } from "@/components/ui/card";
+import { FieldMic } from "./field-mic";
 import { submitOperation } from "@/components/inventory-model";
 
 const fields = [
@@ -20,11 +21,11 @@ export function ProductFields({ initial = {} }: { initial?: Record<string, strin
   return (
     <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
       {fields.map(([name, label, required, inputMode]) => (
-        <label key={name} className="grid gap-1 text-sm">
+        <div key={name} className="flex items-end gap-1"><label className="grid min-w-0 flex-1 gap-1 text-sm">
           {label}
           <input name={name} required={required} inputMode={inputMode} maxLength={200}
             defaultValue={initial[name]} className={control} />
-        </label>
+        </label><FieldMic name={name} label={label} kind={inputMode === "decimal" ? "number" : "text"} /></div>
       ))}
       <label className="grid gap-1 text-sm">Package unit
         <select required name="package_unit" defaultValue={initial.package_unit ?? ""} className={control}>

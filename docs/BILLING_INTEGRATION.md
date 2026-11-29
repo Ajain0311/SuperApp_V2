@@ -10,7 +10,7 @@ All writes use same-origin JSON `POST /api/operations` and an authenticated staf
 
 | Operation | Fields | Result |
 | --- | --- | --- |
-| `SAVE_ORDER` | `key`, `orderId`, `expectedVersion`, `items`, `submit` | `order_id`, `status`, `version` |
+| `SAVE_ORDER` | `key`, `orderId`, `expectedVersion`, `items`, `submit`, optional `customer` | `order_id`, `status`, `version` |
 | `TRANSITION_ORDER` | `key`, `orderId`, `expectedVersion`, `action`, `reason` | `order_id`, `status`, `version` |
 | `REVIEW_ORDER` | `orderId` | Current version, authoritative line prices and tax, stock availability, totals, price token |
 | `FINALIZE_INVOICE` | `key`, `orderId`, `expectedVersion`, `priceToken` | `invoice_id`, `order_id`, `subtotal`, `tax_total`, `total` |

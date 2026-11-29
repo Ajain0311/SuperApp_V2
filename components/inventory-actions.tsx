@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useState, type FormEvent } from "react";
+import { FieldMic } from "./field-mic";
 import { productLabel, submitOperation, type Product } from "@/components/inventory-model";
 
 export type InventoryOperation = "RESTOCK" | "RECONCILE_STOCK" | "UPDATE_PRICE" | "PUT_PRODUCT_ALIAS" | "UPDATE_PRODUCT_IDENTITY";
@@ -65,19 +66,19 @@ export function InventoryActions({ product, operation, initial = {}, onSaved }: 
       </div>
       <fieldset className="grid gap-3 sm:grid-cols-2" disabled={pending}>
         {operation === "UPDATE_PRODUCT_IDENTITY" ? identities.map(([key, label]) => (
-          <label className="grid gap-1 text-sm" key={key}>
+          <div key={key} className="flex items-end gap-1"><label className="grid flex-1 gap-1 text-sm">
             {label}
             <input name={key} required={key === "name" || key === "category"} maxLength={200}
               defaultValue={product[key] ?? ""} className={fieldStyle} />
-          </label>
+          </label><FieldMic label={label} name={key} /></div>
         )) : operation === "UPDATE_PRICE" ? prices.map(([key, label]) => (
-          <label className="grid gap-1 text-sm" key={key}>
+          <div key={key} className="flex items-end gap-1"><label className="grid flex-1 gap-1 text-sm">
             {label}{product[key] != null ? ` (current: ${product[key]})` : ""}
             <input name={key} inputMode={key === "gst_code" ? "text" : "decimal"} className={fieldStyle}
               defaultValue={key === "gst_rate" || key === "gst_code" ? undefined : initial[key]} />
-          </label>
+          </label><FieldMic label={label} name={key} kind={key === "gst_code" ? "text" : "number"} /></div>
         )) : operation === "PUT_PRODUCT_ALIAS" ? <>
-          <label className="grid gap-1 text-sm">Alias<input required name="alias" maxLength={200} className={fieldStyle} /></label>
+          <div className="flex items-end gap-1"><label className="grid flex-1 gap-1 text-sm">Alias<input required name="alias" maxLength={200} className={fieldStyle} /></label><FieldMic label="product alias" name="alias" /></div>
           <label className="grid gap-1 text-sm">Language
             <select name="language" defaultValue="hinglish" className={fieldStyle}>
               <option value="hinglish">Hinglish</option><option value="hi">Hindi</option>
@@ -85,10 +86,10 @@ export function InventoryActions({ product, operation, initial = {}, onSaved }: 
             </select>
           </label>
         </> : (
-          <label className="grid gap-1 text-sm">
+          <div className="flex items-end gap-1"><label className="grid flex-1 gap-1 text-sm">
             {operation === "RESTOCK" ? "Quantity to add" : "Counted quantity"} ({product.selling_unit})
             <input name="quantity" required inputMode="decimal" defaultValue={initial.quantity} className={fieldStyle} />
-          </label>
+          </label><FieldMic label="stock quantity" kind="number" unit={product.selling_unit} name="quantity" /></div>
         )}
       </fieldset>
       <button type="submit" className={`${buttonStyle} bg-primary text-primary-foreground`} disabled={pending}>

@@ -106,7 +106,7 @@ export async function POST(request: Request) {
       case "PUT_PRODUCT_ALIAS":
         return supabase.rpc("put_product_alias", { p_key: input.key, p_product_id: input.productId, p_alias: input.alias, p_language: input.language });
       case "SAVE_ORDER":
-        return supabase.rpc("save_order", { p_operation_key: input.key, p_order_id: input.orderId, p_expected_version: input.expectedVersion, p_items: input.items, p_submit: input.submit });
+        return supabase.rpc("save_order", { p_operation_key: input.key, p_order_id: input.orderId, p_expected_version: input.expectedVersion, p_items: input.items, p_submit: input.submit, ...(input.customer && { p_customer: input.customer }) });
       case "TRANSITION_ORDER":
         return supabase.rpc("transition_order", { p_operation_key: input.key, p_order_id: input.orderId, p_expected_version: input.expectedVersion, p_action: input.action, p_reason: input.reason });
       case "REVIEW_ORDER":

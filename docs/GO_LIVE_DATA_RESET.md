@@ -11,7 +11,7 @@
 1. Obtain explicit written/recorded approval from the store owner.
 2. Verify Supabase physical backup / `pg_dump` export exists and has been restore-tested into an isolated database.
 3. Confirm all staff have signed out and no billing session is active.
-4. Confirm `supabase/migrations/` (`000100` through `000800`) are applied and verified.
+4. Confirm `supabase/migrations/` (`000100` through `000900`) are applied and verified.
 
 ---
 
@@ -105,9 +105,9 @@ Run read-only checks to confirm:
 ## 6. Staff Credential Rotation
 
 Before live launch:
-1. Disable or delete any temporary dummy staff accounts (`env.staff-dummy`) in Supabase Auth and `public.profiles` (`active = false` via `/admin/staff`).
-2. Provision real owner, biller, and helper accounts with strong passwords.
-3. Verify each real staff member can sign in and only sees their authorized role routes.
+1. Rotate passwords or disable/delete any temporary testing staff accounts (`{username}@superapp.local` such as `owner`, `billing`, `helper1`–`helper3`) in Supabase Auth and `public.profiles` (`active = false` via `/admin/staff`).
+2. Provision real owner, biller, and helper accounts (`{username}@superapp.local` or email) with strong unique passwords.
+3. Verify each real staff member can sign in at `/login` and only sees their authorized role routes.
 
 ---
 

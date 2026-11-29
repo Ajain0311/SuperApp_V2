@@ -26,4 +26,15 @@ assert.match(recorderSource, /\(!quick \|\| error\)/, "VoiceRecorder must allow 
 const invoicePageSource = readFileSync(new URL("../app/(staff)/billing/invoices/[id]/page.tsx", import.meta.url), "utf8");
 assert.match(invoicePageSource, /className="break-all">\{item\.sku_code\}/, "Invoice SKU must have break-all for 80mm thermal printing");
 
-console.log("Verified voice, security, build, and billing regression guards.");
+// 6. Verify login accepts username and maps to @superapp.local
+const loginPageSource = readFileSync(new URL("../app/login/page.tsx", import.meta.url), "utf8");
+assert.match(loginPageSource, /name="username"/, "Login page must use username input");
+const loginActionsSource = readFileSync(new URL("../app/login/actions.ts", import.meta.url), "utf8");
+assert.match(loginActionsSource, /@superapp\.local/, "Login action must map plain usernames to @superapp.local");
+
+// 7. Verify customer order fields & field dictation mode
+const contractsSource = readFileSync(new URL("../lib/contracts.ts", import.meta.url), "utf8");
+assert.match(contractsSource, /customer:\s*z\.strictObject/, "SAVE_ORDER contract must validate optional customer payload");
+assert.match(voiceRouteSource, /DICTATE_FIELD/, "Voice preview route must support DICTATE_FIELD mode");
+
+console.log("Verified voice, security, build, login, customer dictation, and billing regression guards.");

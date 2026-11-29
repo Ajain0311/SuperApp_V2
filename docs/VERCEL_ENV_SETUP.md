@@ -26,3 +26,7 @@ Configure these in **Vercel Dashboard -> `martproductfortest` -> Settings -> Env
 
 - **Why `vercel.json` `regions` was removed:** Vercel Hobby rejects `regions` arrays in `vercel.json` during deployment validation. Set **Function Region** to **Tokyo (`hnd1`)** in **Vercel Dashboard -> Project Settings -> Functions** (to co-locate with Supabase `ap-northeast-1`).
 - **Node version:** `scripts/build.mjs` now checks `process.allowedNodeEnvironmentFlags.has("--experimental-require-module")` so builds succeed on both Node 20.x and Node 22.x+.
+
+## 4. Staff Sign-In Format
+
+- `/login` accepts a plain username (mapped to `{username}@superapp.local` in `app/login/actions.ts`, e.g., `owner`, `billing`, `helper1`, `helper2`, `helper3`) or a full email address for Supabase Auth `signInWithPassword`.

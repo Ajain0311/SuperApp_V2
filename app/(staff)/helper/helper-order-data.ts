@@ -11,6 +11,9 @@ export type SavedOrder = {
   created_at: string;
   submitted_at: string | null;
   cancellation_reason: string | null;
+  customer_name: string | null;
+  customer_mobile: string | null;
+  customer_notes: string | null;
 };
 
 type Client = NonNullable<ReturnType<typeof createSupabaseBrowserClient>>;
@@ -24,7 +27,7 @@ function database() {
 export async function readOwnOrders(storeId: string, userId: string) {
   const client = database();
   const ownOrders = () => client.from("orders")
-    .select("id, version, status, created_at, submitted_at, cancellation_reason")
+    .select("id, version, status, created_at, submitted_at, cancellation_reason, customer_name, customer_mobile, customer_notes")
     .eq("store_id", storeId).eq("created_by", userId)
     .order("created_at", { ascending: false }).order("id");
   async function readSavedDrafts() {

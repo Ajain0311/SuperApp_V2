@@ -1,4 +1,5 @@
 "use client";
+import { FieldMic } from "./field-mic";
 
 import { useEffect, useState, type FormEvent } from "react";
 import { actionLabels, buttonStyle, fieldStyle, InventoryActions, type InventoryOperation } from "@/components/inventory-actions";
@@ -59,9 +60,9 @@ export function InventoryCatalogue({ revision }: { revision: number }) {
       <Card id="catalogue" className="space-y-4">
         <h2 className="text-xl font-semibold">Product catalogue</h2>
         <form onSubmit={search} className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          <label className="grid gap-1 text-sm sm:col-span-2">Search name, brand, variant, SKU or barcode
+          <div className="flex items-end gap-1 sm:col-span-2"><label className="grid flex-1 gap-1 text-sm">Search name, brand, variant, SKU or barcode
             <input name="q" type="search" maxLength={200} className={fieldStyle} />
-          </label>
+          </label><FieldMic name="q" label="product search" /></div>
           <label className="grid gap-1 text-sm">Category
             <select className={fieldStyle} name="category">
               <option value="">All categories</option>

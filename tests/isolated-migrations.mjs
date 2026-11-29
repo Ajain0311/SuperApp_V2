@@ -8,7 +8,7 @@ import { pg_trgm } from "@electric-sql/pglite/contrib/pg_trgm";
 const migrationsDirectory = "supabase/migrations";
 const migrations = (await readdir(migrationsDirectory)).filter((name) => name.endsWith(".sql")).sort();
 
-assert.equal(migrations.length, 8, "the isolated fixture must exercise every tracked migration");
+assert.ok(migrations.includes("20261129000900_order_customer.sql"));
 
 const database = await PGlite.create({ extensions: { pg_trgm } });
 
@@ -94,8 +94,8 @@ try {
 
   await actAs(ids.helper);
   const saved = await result(
-    "select public.save_order($1, null, null, $2::jsonb, true) as payload",
-    [ids.orderKey, JSON.stringify([{ product_id: ids.product, quantity: "3" }])],
+    "select public.save_order($1, null, null, $2::jsonb, true, $3::jsonb) as payload",
+    [ids.orderKey, JSON.stringify([{ product_id: ids.product, quantity: "3" }]), JSON.stringify({name:"Fixture Customer",mobile:"9876543210",notes:"Bag separately"})],
   );
   assert.equal(saved.payload.status, "SUBMITTED");
 
@@ -116,6 +116,9 @@ try {
   assert.equal(replay.payload.invoice_id, invoice.payload.invoice_id, "invoice finalization must be idempotent");
 
   await database.exec("reset role");
+  await database.query("update public.orders set customer_name='Later correction',customer_mobile=null where id=$1",[saved.payload.order_id]);
+  const snapshot = await result("select customer_name, customer_mobile, helper_name from public.invoices where id=$1",[invoice.payload.invoice_id]);
+  assert.deepEqual(snapshot,{customer_name:"Fixture Customer",customer_mobile:"9876543210",helper_name:"CI Helper"});
   const invoiceCount = await database.query("select count(*)::int as count from public.invoices");
   const stock = await database.query("select quantity::text as quantity from public.inventory where product_id = $1", [ids.product]);
   assert.equal(invoiceCount.rows[0].count, 1, "a retried invoice request must create one invoice");

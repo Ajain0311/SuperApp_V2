@@ -4,10 +4,15 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type Fo
 import { Minus, Plus, Search, Mic, Send } from "lucide-react";
 import { productLabel } from "@/components/inventory-model";
 import { Card } from "@/components/ui/card";
+import { FieldMic } from "@/components/field-mic";
 import { BillingError, formatInr, orderRequest, useOrderUpdates, type OrderResult } from "@/lib/billing-client";
 import { applyBasketChanges, estimatedTotal, stepQuantity, validQuantity, type BasketItem } from "./basket";
 import { findProducts, readBasket, readOwnOrders, type SavedOrder } from "./helper-order-data";
+import { loadHelperCatalogue, localMatches } from "@/lib/helper-search";
 import { HelperVoicePreview, type VoiceOrderChange, type VoiceOrderProduct } from "./voice-preview";
+
+type Customer = { name: string; mobile: string; notes: string };
+const walkIn: Customer = { name: "", mobile: "", notes: "" };
 
 type OrderMutation = {
   key: string;
@@ -17,6 +22,7 @@ type OrderMutation = {
   expectedVersion: number | null;
   items: { product_id: string; quantity: string }[];
   submit: boolean;
+  customer?: Customer;
 } | {
   operation: "TRANSITION_ORDER";
   action: "CANCEL";
@@ -31,6 +37,7 @@ type Draft = {
   version: number | null;
   createdAt: string;
   items: BasketItem[];
+  customer?: Customer;
   pending?: OrderMutation;
 };
 
@@ -77,6 +84,27 @@ function ManualSearch({ storeId, onApply, offline }: { storeId: string; onApply:
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const searchSeq = useRef(0);
+  const [catalogue, setCatalogue] = useState<Awaited<ReturnType<typeof loadHelperCatalogue>>>(null);
+  useEffect(() => {
+    const controller = new AbortController();
+    let active = true;
+    let generation = 0;
+    const refresh = () => {
+      const current = ++generation;
+      void loadHelperCatalogue(storeId, controller.signal).then(rows => {
+        if (active && current === generation) setCatalogue(rows);
+      }).catch(() => { if (active && current === generation) setCatalogue(null); });
+    };
+    refresh();
+    const timer = window.setInterval(refresh, 60_000);
+    window.addEventListener("focus", refresh);
+    return () => {
+      active = false;
+      controller.abort();
+      window.clearInterval(timer);
+      window.removeEventListener("focus", refresh);
+    };
+  }, [storeId]);
 
   const runSearch = useCallback(async (raw: string) => {
     const trimmed = raw.trim();
@@ -86,23 +114,25 @@ function ManualSearch({ storeId, onApply, offline }: { storeId: string; onApply:
     setError("");
     setNotice("");
     try {
-      const found = await findProducts(storeId, trimmed);
+      const matches = catalogue && localMatches(catalogue, trimmed);
+      const found = matches?.length ? matches : await findProducts(storeId, trimmed);
       if (seq === searchSeq.current) setResults(found);
     } catch (err) {
       if (seq === searchSeq.current) setError(message(err, "Could not search the catalogue."));
     } finally {
       if (seq === searchSeq.current) setSearching(false);
     }
-  }, [offline, storeId]);
+  }, [offline, storeId, catalogue]);
 
   useEffect(() => {
     const trimmed = query.trim();
+    ++searchSeq.current;
     if (offline || trimmed.length < 2) return;
     const timer = window.setTimeout(() => {
       void runSearch(trimmed);
-    }, 250);
+    }, catalogue && localMatches(catalogue, trimmed).length ? 0 : 250);
     return () => window.clearTimeout(timer);
-  }, [offline, query, runSearch]);
+  }, [offline, query, runSearch, catalogue]);
 
   async function search(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -121,8 +151,15 @@ function ManualSearch({ storeId, onApply, offline }: { storeId: string; onApply:
       <form onSubmit={search} className="flex flex-wrap items-end gap-2">
         <label className="grid min-w-0 flex-1 gap-1 text-sm">
           Product name, SKU, or barcode
-          <input className={input} value={query} onChange={(event) => setQuery(event.target.value)}
-            maxLength={200} type="search" required />
+          <input className={input} value={query} onChange={(event) => {
+            const next = event.target.value;
+            setQuery(next);
+            if (next.trim().length < 2) {
+              ++searchSeq.current;
+              setResults(null);
+              setSearching(false);
+            }
+          }} maxLength={200} type="search" required />
         </label>
         <button className={secondary} disabled={offline || searching || !query.trim()}>{searching ? "Searching…" : "Search"}</button>
       </form>
@@ -300,6 +337,7 @@ export function HelperOrders({ storeId, userId }: { storeId: string; userId: str
   const hasServerDetails = Boolean(serverItems && serverItems.orderId === remoteId && serverItems.version === remoteVersion);
   const currentDraft = local ?? (remote?.status === "DRAFT" && hasServerDetails ? {
     localId: remote.id, orderId: remote.id, version: remote.version, createdAt: remote.created_at, items: serverItems!.items,
+    customer: { name: remote.customer_name ?? "", mobile: remote.customer_mobile ?? "", notes: remote.customer_notes ?? "" },
   } : undefined);
   const stale = Boolean(local?.version && remote && remote.version > local.version && !local.pending);
   const canEdit = Boolean(currentDraft && (!remote || remote.status === "DRAFT") && !currentDraft.pending && !stale && !busy[selectedId]);
@@ -334,6 +372,12 @@ export function HelperOrders({ storeId, userId }: { storeId: string; userId: str
     });
   }
 
+  function editCustomer(field: keyof Customer, value: string) {
+    if (!canEdit || !currentDraft) return;
+    const draft = draftsRef.current[currentDraft.localId] ?? currentDraft;
+    saveLocal({ ...draft, customer: { ...(draft.customer ?? walkIn), [field]: value } });
+  }
+
   function status(id: string, text: string, error = false) {
     setMessages((previous) => ({ ...previous, [id]: { text, error } }));
   }
@@ -352,6 +396,9 @@ export function HelperOrders({ storeId, userId }: { storeId: string; userId: str
         if (known && known.version > result.version) return previous;
         return [{
           id: result.order_id, version: result.version, status: result.status,
+          customer_name: draft.customer?.name ?? known?.customer_name ?? null,
+          customer_mobile: draft.customer?.mobile ?? known?.customer_mobile ?? null,
+          customer_notes: draft.customer?.notes ?? known?.customer_notes ?? null,
           created_at: known?.created_at ?? draft.createdAt,
           submitted_at: result.status === "SUBMITTED" ? known?.submitted_at ?? new Date().toISOString() : known?.submitted_at ?? null,
           cancellation_reason: request.operation === "TRANSITION_ORDER" ? request.reason : known?.cancellation_reason ?? null,
@@ -382,6 +429,10 @@ export function HelperOrders({ storeId, userId }: { storeId: string; userId: str
 
   function save(submit: boolean) {
     if (!canEdit || !currentDraft || !items.length) return;
+    if (currentDraft.customer?.mobile && !/^\d{10}$/.test(currentDraft.customer.mobile)) {
+      status(currentDraft.localId, "Enter a 10-digit mobile number or leave it blank.", true);
+      return;
+    }
     if (items.some(({ product, quantity }) => !validQuantity(quantity, product.selling_unit))) {
       status(currentDraft.localId, "Check quantities. Use whole pieces or up to three decimal places for loose goods.", true);
       return;
@@ -389,6 +440,7 @@ export function HelperOrders({ storeId, userId }: { storeId: string; userId: str
     void send(currentDraft, {
       operation: "SAVE_ORDER", key: currentDraft.orderId ? crypto.randomUUID() : currentDraft.localId,
       orderId: currentDraft.orderId, expectedVersion: currentDraft.version, submit,
+      customer: currentDraft.customer,
       items: items.map(({ product, quantity }) => ({ product_id: product.product_id, quantity })),
     });
   }
@@ -412,9 +464,9 @@ export function HelperOrders({ storeId, userId }: { storeId: string; userId: str
   return (
     <div className="space-y-5">
       <header id="new-order" className="flex scroll-mt-24 flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-semibold">Customer orders</h1>
+        <h1 className="text-2xl font-semibold">Customer order</h1>
         <button className={`${primary} min-h-12 gap-2`} type="button" disabled={!storageReady} onClick={newDraft}>
-          <Plus size={18} aria-hidden="true" /> New order
+          <Plus size={18} aria-hidden="true" /> {currentDraft ? "New order" : "Next customer"}
         </button>
       </header>
       {!online && <p role="status" className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">
@@ -427,25 +479,39 @@ export function HelperOrders({ storeId, userId }: { storeId: string; userId: str
           <button className={secondary} type="button" onClick={() => void refresh()}>Refresh orders</button>
         </div>
       )}
-      <Card id="active-drafts" className="scroll-mt-24 space-y-2">
-        <h2 className="font-semibold">Active drafts</h2>
+      <details id="active-drafts" className="scroll-mt-24 space-y-2">
+        <summary className="cursor-pointer text-sm font-semibold">Recover or switch drafts ({activeDrafts.length + savedDrafts.length})</summary>
         {loading && <p role="status" className="text-sm">Loading saved orders…</p>}
         {!loading && !activeDrafts.length && !savedDrafts.length && <p className="text-sm">No drafts yet.</p>}
         <div className="flex flex-wrap gap-2">
           {activeDrafts.map((draft) => (
             <button type="button" key={draft.localId} onClick={() => select(draft.localId)}
               aria-pressed={selectedId === draft.localId} className={selectedId === draft.localId ? primary : secondary}>
-              {orderLabel(draft.orderId ?? draft.localId)} · {draft.pending ? "Pending confirmation" : `${draft.items.length} products`}
+              {draft.customer?.name || orderLabel(draft.orderId ?? draft.localId)} · {draft.pending ? "Pending confirmation" : `${draft.items.length} products`}
             </button>
           ))}
           {savedDrafts.map((draft) => (
             <button type="button" key={draft.id} onClick={() => select(draft.id)} aria-pressed={selectedId === draft.id}
-              className={selectedId === draft.id ? primary : secondary}>{orderLabel(draft.id)}</button>
+              className={selectedId === draft.id ? primary : secondary}>{draft.customer_name || orderLabel(draft.id)}</button>
           ))}
         </div>
-      </Card>
+      </details>
       {canEdit && (
         <div key={selectedId} className="space-y-3">
+          <fieldset className="grid gap-3 sm:grid-cols-2">
+            <legend className="mb-2 font-semibold">Customer details (optional)</legend>
+            {(["name", "mobile", "notes"] as const).map((field) => {
+              const label = { name: "Customer name", mobile: "Mobile number", notes: "Customer notes" }[field];
+              return <div key={field} className="flex items-end gap-1">
+                <label className="grid min-w-0 flex-1 gap-1 text-sm">{label}
+                  <input className={input} value={currentDraft?.customer?.[field] ?? ""} type={field === "mobile" ? "tel" : "text"}
+                    maxLength={field === "mobile" ? 10 : field === "name" ? 100 : 500}
+                    onChange={(event) => editCustomer(field, event.target.value)} />
+                </label>
+                <FieldMic label={label} kind={field === "mobile" ? "mobile" : undefined} disabled={!online} onFill={(value) => editCustomer(field, value)} />
+              </div>;
+            })}
+          </fieldset>
           <div role="group" aria-label="Add products" className="grid grid-cols-2 gap-2">
             <button type="button" className={`${entryMode === "voice" ? primary : secondary} gap-2`} aria-pressed={entryMode === "voice"}
               onClick={() => setEntryMode("voice")}><Mic size={16} aria-hidden="true" /> Voice entry</button>
@@ -514,6 +580,8 @@ export function HelperOrders({ storeId, userId }: { storeId: string; userId: str
                               value={quantity} inputMode={product.selling_unit === "pc" ? "numeric" : "decimal"}
                               aria-invalid={!quantityValid} maxLength={16} onChange={(event) => editQuantity(product.product_id, event.target.value)} />
                           </label>
+                          <FieldMic label={`Quantity for ${productLabel(product)}`} kind="number" unit={product.selling_unit} disabled={!online}
+                            onFill={(value) => editQuantity(product.product_id, value)} />
                           <button type="button" className={`${secondary} min-w-11 px-2 text-lg`} aria-label={`Increase quantity for ${productLabel(product)}`}
                             disabled={higher === null} onClick={() => higher && editQuantity(product.product_id, higher)}><Plus size={18} aria-hidden="true" /></button>
                         </div>
@@ -545,7 +613,7 @@ export function HelperOrders({ storeId, userId }: { storeId: string; userId: str
                 <div className="grid grid-cols-[auto_1fr] gap-2">
                   <button className={secondary} type="button" disabled={!online || !items.length || catalogueAmount === null} onClick={() => save(false)}>Save draft</button>
                   <button className={`${primary} min-h-12 gap-2`} type="button" disabled={!online || !items.length || catalogueAmount === null} onClick={() => save(true)}>
-                    <Send size={17} aria-hidden="true" /> Send to counter
+                    <Send size={17} aria-hidden="true" /> Send to billing counter
                   </button>
                 </div>
               )}

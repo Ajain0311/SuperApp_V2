@@ -20,7 +20,7 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
   if (!supabase) notFound();
 
   const [invoiceResult, linesResult] = await Promise.all([
-    supabase.from("invoices").select("id,order_id,created_at,store_name,store_contact,store_address,store_gstin,invoice_header,invoice_footer,store_timezone,default_print_format,biller_name,currency,prices_include_tax,subtotal:subtotal::text,tax_total:tax_total::text,total:total::text")
+    supabase.from("invoices").select("id,order_id,created_at,store_name,store_contact,store_address,store_gstin,invoice_header,invoice_footer,store_timezone,default_print_format,biller_name,helper_name,customer_name,customer_mobile,currency,prices_include_tax,subtotal:subtotal::text,tax_total:tax_total::text,total:total::text")
       .eq("store_id", staff.store_id).eq("id", id).maybeSingle(),
     supabase.from("invoice_items").select("id,sku_code,product_name,brand,variant,package_size:package_size::text,package_unit,selling_unit,quantity:quantity::text,unit_price:unit_price::text,gst_rate:gst_rate::text,gst_code,line_tax:line_tax::text,line_total:line_total::text")
       .eq("store_id", staff.store_id).eq("invoice_id", id).order("sku_code"),
@@ -32,7 +32,7 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
   return (
     <div className="mx-auto max-w-3xl">
       <nav className="mb-6 flex flex-wrap items-center gap-3 print:hidden">
-        <Link className="rounded-lg border border-border px-3 py-2" href="/billing">Back to billing</Link>
+        <Link className="rounded-lg bg-primary px-4 py-3 font-semibold text-primary-foreground" href="/billing">Done · Next order</Link>
         <PrintInvoice defaultFormat={invoice.default_print_format === "standard" ? "standard" : "thermal"} />
       </nav>
       <article id="print-invoice" className="space-y-5 rounded-xl border border-border bg-card p-5 sm:p-8">
@@ -49,6 +49,9 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
             timeZoneName: "short", timeZone: storeTimeZone(invoice.store_timezone),
           }).format(new Date(invoice.created_at))}</p>
           <p>Biller {invoice.biller_name}</p>
+          {invoice.helper_name && <p>Prepared by {invoice.helper_name}</p>}
+          {invoice.customer_name && <p>Customer {invoice.customer_name}</p>}
+          {invoice.customer_mobile && <p>Mobile {invoice.customer_mobile}</p>}
         </header>
         <table className="w-full text-left text-sm">
           <thead><tr className="border-b border-border">
