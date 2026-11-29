@@ -161,6 +161,7 @@ function ManualSearch({ storeId, onApply, offline }: { storeId: string; onApply:
             }
           }} maxLength={200} type="search" required />
         </label>
+        <FieldMic label="product search" disabled={offline} onFill={setQuery} />
         <button className={secondary} disabled={offline || searching || !query.trim()}>{searching ? "Searching…" : "Search"}</button>
       </form>
       {offline && <p className="text-sm text-muted-foreground">Reconnect to search for more products.</p>}

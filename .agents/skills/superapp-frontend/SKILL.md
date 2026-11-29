@@ -17,6 +17,8 @@ description: >-
 - Own Next.js, TypeScript, Tailwind, and shadcn/ui interfaces for mobile helpers, desktop billing counter, and owner/admin.
 - Implement browser microphone recording, confirmation, variant selection, and manual correction.
 - Provide clear loading, success, and error states and prioritize fast, simple, mobile-first retail workflows (>=44px touch targets, Hindi-friendly labels where appropriate).
+- Reuse `components/field-mic.tsx` beside appropriate business text and numeric inputs. Keep voice fill editable and never submit a form from dictation. For helper product search, prefer the authenticated in-memory catalogue for complete catalogs up to 200 items, with existing server search fallback; keep it out of service-worker caches and refresh it on focus and periodically.
+- Use `https://martproductfortest.vercel.app/` as the production application URL and confirm Vercel domain-to-project binding before claiming deployment UAT.
 
 ## Constraints
 

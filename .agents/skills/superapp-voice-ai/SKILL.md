@@ -17,6 +17,7 @@ description: >-
 - Integrate speech recognition and structured extraction of brand, variant, package size, unit, quantity, and intent, including bulk registration.
 - Match products and surface ambiguity.
 - Distinguish registration, restocking, reconciliation, pricing, and customer order commands.
+- Use `DICTATE_FIELD` for selected-field dictation: run STT only, return the transcript without structured extraction or product matching, and apply numeric/mobile normalization on the client. Keep the user's selected field editable and validate it through the normal business flow.
 - Never invent attributes, quantities, or prices, and never mutate inventory directly.
 
 ## Constraints
