@@ -208,6 +208,12 @@ Restore the authorized development configuration and run a three-helper, one-bil
 - Voice/provider, hosted Supabase, physical mobile, LCP/INP/CLS, signed-in Realtime and invoice latency remain blocked by authorized hosted configuration or real device access. See docs/PERFORMANCE_REPORT.md for measured evidence and next steps.
 - A synthetic signed-in mobile-emulation fixture measured warm helper search at 180 ms median and 227 ms sample p95; cart additions were local-only at 122 ms median and 183 ms p95 including automation overhead. Startup issued six reads because the mount and Realtime subscription confirmation both refresh. Preserve that correctness behavior until a hosted trace supports safe coalescing.
 
+### Production performance rescue
+
+- GitHub records the repository homepage as https://martappv2.vercel.app and a successful Vercel status for c3a94ca, but timestamped public probes to `/` and `/login` returned Vercel `DEPLOYMENT_NOT_FOUND`. Scoped aliases redirect to team SSO. The active retail deployment, function region, runtime logs, environment and valid production workflow timings are therefore unverified.
+- Supabase project gtecmwdczbktpzmtyezr is listed by the Supabase CLI as `ACTIVE_HEALTHY` in Tokyo (`ap-northeast-1`). A Mumbai-origin Auth health probe measured 2,272 ms first request and 846 ms median warm, but this is not a signed-in query or Vercel-to-database measurement.
+- Source audits preserve authorization and transaction safety. Auth/profile/RPC stage timing, voice batch deduplication, and Realtime refresh coalescing require a valid authorized deployment trace before changing behavior. No production services, migrations, provider calls, or deployment config were changed. See docs/PRODUCTION_PERFORMANCE_REPORT.md.
+
 ### Latest hosted setup
 
 - Applied both Phase 1 SQL migrations to the hosted Supabase project over verified TLS. Created SuperApp Demo Shop with one admin, one biller and three helpers. Verified password sign-in and the active profile role for all five accounts through the public client.
