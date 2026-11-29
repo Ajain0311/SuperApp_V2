@@ -14,7 +14,7 @@ Build a single-shop voice-first inventory and billing PWA. The target is a funct
 
 ## Current development phase
 
-Phase 4 adds the local pilot experience on top of Phase 3, which was pushed to GitHub main at `69e395b`. Phase 4 remains in the working tree.
+Phase 7 takeover (audit, Antigravity multi-agent migration, voice pipeline hardening, UX/performance optimization) on feature branch `feat/takeover-audit-voice-ux-perf`, branched from `main` at `0980a91`.
 
 ## Technology stack
 
@@ -225,3 +225,4 @@ Restore the authorized development configuration and run a three-helper, one-bil
 - 2026-11-28 +05:30. Architect verified the repository structure, role syntax, and credential protections. Phase 0 files are local on main.
 - 2026-11-28 16:42 +05:30. Architect consolidated Phase 1 verification, configured public Supabase settings and verified hosted Auth health. Hosted migrations and staff provisioning are pending.
 - 2026-11-28 16:49 +05:30. Architect added independent AI provider settings, xAI and opt-in OpenAI adapters, and admin manual registration. Live xAI activation is pending credentials and quota verification.
+- 2026-11-29 18:10 +05:30. Architect migrated `.codex/agents/*.toml` to `.agents/skills/superapp-*/SKILL.md`, coordinated 5 parallel Antigravity specialist audits, fixed `AdminInventory`/`InventoryVoice` TypeScript build failure, hardened voice pipeline (`maxDuration=60`, `video/webm;codecs=opus`, non-JSON error handling, `Retry-After`, mic error specificity, `quick` retry), improved Helper/Biller/Login UX & performance (`vercel.json` `hnd1` region, `next.config.mjs`, `loading.tsx`, debounced typeahead, auto-draft, 3-col `lg:` counter, `sw.js` static caching, `readBoundedJson`, `sameOrigin` hardening), and added `tests/regression.mjs`. Hosted Vercel still requires AI provider env vars (`GROQ_API_KEY`, etc.) and hosted Supabase migrations `00400`–`00800` remain pending backup/approval.

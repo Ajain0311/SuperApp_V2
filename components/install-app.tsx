@@ -50,7 +50,7 @@ export function InstallApp() {
         <button
           type="button"
           aria-expanded={installPrompt ? undefined : showGuidance}
-          className="min-h-10 rounded-lg border border-border px-4 text-sm font-semibold hover:bg-muted"
+          className="min-h-11 rounded-lg border border-border px-4 text-sm font-semibold hover:bg-muted"
           onClick={() => {
             if (!installPrompt) {
               setShowGuidance((value) => !value);

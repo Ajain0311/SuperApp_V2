@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { actionLabels, buttonStyle, fieldStyle, InventoryActions, type InventoryOperation } from "@/components/inventory-actions";
-import { operationError, productLabel, submitOperation, type Candidate, type InventoryData, type Product, type VoicePreview } from "@/components/inventory-model";
+import { audioExtension, productLabel, readVoiceResponse, submitOperation, type Candidate, type InventoryData, type Product, type VoicePreview } from "@/components/inventory-model";
 import { ProductFields, readProduct } from "@/components/manual-product-entry";
 import { Card } from "@/components/ui/card";
 import { VoiceRecorder } from "@/components/voice-recorder";
@@ -78,7 +78,7 @@ function ExistingProduct({ candidate, onSaved }: { candidate: Candidate; onSaved
   );
 }
 
-export function InventoryVoice({ onSaved }: { onSaved: () => void }) {
+export function InventoryVoice({ onSaved, onManual }: { onSaved: () => void; onManual?: (registerProduct: boolean) => void }) {
   const [mode, setMode] = useState<Mode>("REGISTER_PRODUCT");
   const [language, setLanguage] = useState("hinglish");
   const [transcript, setTranscript] = useState("");
@@ -87,15 +87,29 @@ export function InventoryVoice({ onSaved }: { onSaved: () => void }) {
   const [rows, setRows] = useState<Row[]>([]);
   const [previewVersion, setPreviewVersion] = useState(0);
   const [pending, setPending] = useState(false);
+  const [voiceError, setVoiceError] = useState("");
+  const [offline, setOffline] = useState(false);
   const [status, setStatus] = useState<{ error: boolean; text: string }>();
   const forms = useRef(new Map<number, HTMLFormElement>());
   const retry = useRef<{ payload: string; key: string } | undefined>(undefined);
+
+  useEffect(() => {
+    const sync = () => setOffline(!navigator.onLine);
+    sync();
+    window.addEventListener("online", sync);
+    window.addEventListener("offline", sync);
+    return () => {
+      window.removeEventListener("online", sync);
+      window.removeEventListener("offline", sync);
+    };
+  }, []);
 
   function clear() {
     setTranscript("");
     setRows([]);
     setConflict(false);
     setEmptyPreview(false);
+    setVoiceError("");
     setStatus(undefined);
     retry.current = undefined;
   }
@@ -104,23 +118,28 @@ export function InventoryVoice({ onSaved }: { onSaved: () => void }) {
     clear();
     if (audio.size > 3.9 * 1024 * 1024) throw new Error("This recording is too large. Try a shorter recording.");
     const form = new FormData();
-    const extension = audio.type.split(";")[0].split("/")[1];
-    form.set("audio", audio, `recording.${extension || "webm"}`);
+    form.set("audio", audio, `recording.${audioExtension(audio.type)}`);
     form.set("mode", mode);
     form.set("language", language);
+    const timeout = AbortSignal.timeout(50_000);
     let response: Response;
     try {
-      response = await fetch("/api/voice/preview", { body: form, method: "POST", signal });
+      response = await fetch("/api/voice/preview", { body: form, method: "POST", signal: AbortSignal.any([signal, timeout]) });
     } catch {
-      throw new Error("Could not reach voice processing. Check your connection and try again.");
+      const msg = timeout.aborted
+        ? "Voice processing timed out. Try a shorter recording or enter details manually."
+        : "Could not reach voice processing. Check your connection and try again.";
+      setVoiceError(msg);
+      throw new Error(msg);
     }
-    const result = await response.json();
+    const parsed = await readVoiceResponse(response, "Could not process this recording. Try again or use manual entry.");
     if (signal.aborted) return;
-    if (!response.ok) {
-      if (typeof result.transcript === "string") setTranscript(result.transcript);
-      throw new Error(operationError(result.error?.code, "Could not process this recording. Try again or use manual entry."));
+    if (!parsed.ok) {
+      if (parsed.transcript) setTranscript(parsed.transcript);
+      setVoiceError(parsed.message);
+      throw new Error(parsed.message);
     }
-    const data = result.data as VoicePreview;
+    const data = parsed.data.data as VoicePreview;
     const spokenMode = data.extraction.spoken_mode;
     setConflict(spokenMode !== null && spokenMode !== mode);
     setEmptyPreview(data.extraction.items.length === 0);
@@ -191,7 +210,13 @@ export function InventoryVoice({ onSaved }: { onSaved: () => void }) {
           </select>
         </label>
       </div>
-      <VoiceRecorder key={`${mode}:${language}`} onAudio={preview} onReset={clear} disabled={pending} />
+      {offline && <p className="text-sm text-muted-foreground">Reconnect to send a recording, or enter details manually.</p>}
+      <VoiceRecorder key={`${mode}:${language}`} onAudio={preview} onReset={clear} disabled={pending || offline} />
+      {voiceError && onManual && (
+        <button type="button" className={buttonStyle} onClick={() => onManual(mode === "REGISTER_PRODUCT")}>
+          {mode === "REGISTER_PRODUCT" ? "Add product manually" : "Find product in catalogue"}
+        </button>
+      )}
       {transcript && <div>
         <h3 className="font-semibold">Transcript</h3>
         <p dir="auto" className="whitespace-pre-wrap break-words">{transcript}</p>
@@ -205,11 +230,14 @@ export function InventoryVoice({ onSaved }: { onSaved: () => void }) {
           <article key={`${previewVersion}:${index}`} className="space-y-3 rounded-lg border border-border p-4">
             <h3 className="font-semibold">{heading}</h3>
             {row.published ? <p>Registered.</p> : <>
-              <label className="flex items-center gap-2 text-sm">
+              <label className="flex min-h-11 items-center gap-2 text-sm">
                 <input type="checkbox" checked={row.excluded} disabled={pending} onChange={(event) => patchRow(index, { excluded: event.target.checked })} />
                 Ignore this item
               </label>
               {!row.excluded && <>
+                {row.candidates.length > 1 && !row.choice && (
+                  <p role="status" className="text-sm font-medium text-amber-900">Multiple matching products found — select the right SKU below.</p>
+                )}
                 <label className="grid gap-1 text-sm">Matching SKU
                   <select value={row.choice} disabled={pending} className={fieldStyle}
                     onChange={(event) => patchRow(index, { choice: event.target.value })}>

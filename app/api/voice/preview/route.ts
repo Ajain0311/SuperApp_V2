@@ -4,6 +4,8 @@ import { databaseFailure, failure, reply, sameOrigin, staffSession } from "@/lib
 import { voiceMode } from "@/lib/voice-contract";
 import { normalizeVoiceOrderQuantity } from "@/lib/voice-order-quantity";
 
+export const maxDuration = 60;
+
 const maxBodyBytes = 4 * 1024 * 1024;
 const languages = z.enum(["hi", "en", "hinglish"]);
 const statuses = {

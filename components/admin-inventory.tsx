@@ -1,9 +1,11 @@
 "use client";
 
 import { useState } from "react";
+import dynamic from "next/dynamic";
 import { InventoryCatalogue } from "@/components/inventory-catalogue";
-import { InventoryVoice } from "@/components/inventory-voice";
-import { ManualProductEntry } from "@/components/manual-product-entry";
+
+const InventoryVoice = dynamic(() => import("@/components/inventory-voice").then((m) => m.InventoryVoice));
+const ManualProductEntry = dynamic(() => import("@/components/manual-product-entry").then((m) => m.ManualProductEntry));
 
 const views = [
   ["products", "Products & stock"],

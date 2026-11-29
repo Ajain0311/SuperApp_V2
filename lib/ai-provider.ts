@@ -96,7 +96,7 @@ async function request(config: NonNullable<ReturnType<typeof providerConfig>>, p
 
 export const speechToText: TranscriptionProvider = {
   async transcribe(audio, language) {
-    if (!audio.size || audio.size > maxAudioBytes || !/^(audio\/|video\/webm$)/i.test(audio.type)) return failure("invalid_input");
+    if (!audio.size || audio.size > maxAudioBytes || !/^(audio\/|video\/webm(?:;|$))/i.test(audio.type)) return failure("invalid_input");
     const config = providerConfig("STT");
     if (!config) return failure("not_configured");
     const form = new FormData();

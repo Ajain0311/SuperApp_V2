@@ -23,14 +23,16 @@ export async function staffSession(roles?: StaffRole[]) {
 }
 
 export function sameOrigin(request: Request) {
-  if (request.headers.get("sec-fetch-site") === "cross-site") return false;
+  const secFetchSite = request.headers.get("sec-fetch-site");
+  if (secFetchSite === "cross-site" || secFetchSite === "same-site") return false;
   const origin = request.headers.get("origin");
-  if (!origin) return true;
-  const host = request.headers.get("host") ?? new URL(request.url).host;
+  if (!origin) return secFetchSite === "same-origin" || !secFetchSite;
+  const host = request.headers.get("x-forwarded-host") ?? request.headers.get("host") ?? new URL(request.url).host;
   return URL.canParse(origin) && new URL(origin).host === host;
 }
 
-export function databaseFailure(code: string) {
+export function databaseFailure(code?: string | null) {
+  if (!code) return failure("DATABASE_ERROR", 500);
   if (code === "42501") return failure("FORBIDDEN", 403);
   if (code === "P0002") return failure("NOT_FOUND", 404);
   if (["23505", "40001", "55000", "P0001"].includes(code)) return failure("OPERATION_CONFLICT", 409);

@@ -36,12 +36,13 @@ export async function orderRequest<T>(payload: object): Promise<T> {
       body: JSON.stringify(payload),
       signal: AbortSignal.timeout(15_000),
     });
-    const result = await response.json();
+    const isJson = response.headers.get("content-type")?.toLowerCase().includes("application/json");
+    const result = isJson ? await response.json().catch(() => null) : null;
     if (!response.ok) {
       const retryable = response.status >= 500 || [401, 408, 429].includes(response.status);
-      throw new BillingError(result.error?.code ?? "REQUEST_FAILED", retryable);
+      throw new BillingError(result?.error?.code ?? "REQUEST_FAILED", retryable);
     }
-    if (!("data" in result)) throw new BillingError("INVALID_RESPONSE", true);
+    if (!result || !("data" in result)) throw new BillingError("INVALID_RESPONSE", true);
     return result.data as T;
   } catch (error) {
     if (error instanceof BillingError) throw error;
@@ -53,20 +54,36 @@ export function useOrderUpdates(storeId: string, refresh: () => void) {
   const invalidate = useEffectEvent(refresh);
   useEffect(() => {
     const supabase = createSupabaseBrowserClient();
-    const reload = () => invalidate();
-    reload();
+    let timerId: number | undefined;
+    let lastLoadedAt = 0;
+    const reload = (immediate = false) => {
+      const now = Date.now();
+      if (immediate || now - lastLoadedAt > 300) {
+        lastLoadedAt = now;
+        invalidate();
+        return;
+      }
+      if (timerId) window.clearTimeout(timerId);
+      timerId = window.setTimeout(() => {
+        lastLoadedAt = Date.now();
+        invalidate();
+      }, 200);
+    };
+    reload(true);
     const channel = supabase?.channel(`orders:${storeId}:${crypto.randomUUID()}`)
-      .on("postgres_changes", { event: "*", schema: "public", table: "orders", filter: `store_id=eq.${storeId}` }, reload)
+      .on("postgres_changes", { event: "*", schema: "public", table: "orders", filter: `store_id=eq.${storeId}` }, () => reload())
       .subscribe((status) => {
         if (status === "SUBSCRIBED") reload();
       });
-    const timer = window.setInterval(reload, 20_000);
-    window.addEventListener("online", reload);
-    window.addEventListener("focus", reload);
+    const timer = window.setInterval(() => reload(), 20_000);
+    const onResume = () => reload();
+    window.addEventListener("online", onResume);
+    window.addEventListener("focus", onResume);
     return () => {
+      if (timerId) window.clearTimeout(timerId);
       window.clearInterval(timer);
-      window.removeEventListener("online", reload);
-      window.removeEventListener("focus", reload);
+      window.removeEventListener("online", onResume);
+      window.removeEventListener("focus", onResume);
       if (channel) void supabase?.removeChannel(channel);
     };
   }, [storeId]);

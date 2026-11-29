@@ -4,7 +4,7 @@ import { storeTimeZone } from "@/lib/store-timezone";
 
 import Link from "next/link";
 import { Bell, BellOff, RefreshCw } from "lucide-react";
-import { useEffect, useEffectEvent, useRef, useState, type FormEvent } from "react";
+import { useEffect, useEffectEvent, useMemo, useRef, useState, type FormEvent } from "react";
 import { BillingError, formatInr, orderRequest, useOrderUpdates, type OrderStatus } from "@/lib/billing-client";
 import { createSupabaseBrowserClient } from "@/lib/supabase/browser";
 import type { Candidate } from "@/components/inventory-model";
@@ -28,7 +28,7 @@ type Action = Record<string, unknown> & { key: string; orderId: string | null; o
 
 const button = "min-h-11 rounded-lg border border-border px-3 py-2 text-sm font-semibold disabled:opacity-50";
 const primary = `${button} bg-primary text-primary-foreground`;
-const field = "min-w-0 rounded-lg border border-input bg-card px-3 py-2";
+const field = "min-h-11 min-w-0 rounded-lg border border-input bg-card px-3 py-2";
 
 const statusLabels: Record<OrderStatus, string> = {
   DRAFT: "Draft",
@@ -98,7 +98,10 @@ export function BillingCounter({ storeId, userId, isAdmin, timeZone }: { storeId
   else if (review.items.some((item) => !item.available)) finalizeHint = "Adjust the items with stock warnings.";
   else if (!confirmed) finalizeHint = "Confirm the current prices and total.";
   const readyToFinalize = Boolean(ownsClaim && !finalizeHint);
-  const dateFormat = new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeStyle: "short", timeZone: storeTimeZone(timeZone) });
+  const dateFormat = useMemo(
+    () => new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeStyle: "short", timeZone: storeTimeZone(timeZone) }),
+    [timeZone],
+  );
 
   function playNotification() {
     const context = audio.current;
@@ -230,6 +233,7 @@ export function BillingCounter({ storeId, userId, isAdmin, timeZone }: { storeId
 
   function select(entry: QueueOrder) {
     setSelected(entry.id);
+    setInvoiceId("");
     setNewOrders("");
     setError("");
     setReason("");
@@ -242,6 +246,7 @@ export function BillingCounter({ storeId, userId, isAdmin, timeZone }: { storeId
     actionInFlight.current = true;
     setBusy(true);
     setError("");
+    setInvoiceId("");
     try {
       localStorage.setItem(storageKey, JSON.stringify(action));
       setPending(action);
@@ -326,7 +331,7 @@ export function BillingCounter({ storeId, userId, isAdmin, timeZone }: { storeId
         <span>Invoice #{shortId(invoiceId)} finalized.</span>
         <Link className={primary} href={`/billing/invoices/${invoiceId}`}>Open and print invoice</Link>
       </div>}
-      <div className="grid items-start gap-4 lg:grid-cols-[minmax(15rem,1fr)_minmax(0,2fr)] xl:grid-cols-[minmax(15rem,1fr)_minmax(0,2fr)_minmax(15rem,1fr)]">
+      <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,19rem)_minmax(0,1fr)_minmax(0,21rem)]">
         <section id="queue" className="scroll-mt-24 rounded-xl border border-border bg-card p-4">
           <h2 className="mb-3 text-lg font-semibold">Incoming orders <span className="ml-1 text-sm font-normal text-muted-foreground">{queue.length}</span></h2>
           <p role="status" className={newOrders ? "mb-3 rounded-md bg-secondary px-2 py-1 text-sm font-semibold" : "sr-only"}>{newOrders}</p>

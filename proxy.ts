@@ -17,6 +17,14 @@ export async function proxy(request: NextRequest) {
     response.headers.set("Content-Security-Policy", `default-src 'self'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; object-src 'none'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' ${supabaseOrigin} ${realtimeOrigin}; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'`);
   };
   if (!config) {
+    response.headers.set("Cache-Control", "private, no-store");
+    applySecurityHeaders();
+    return response;
+  }
+
+  const hasAuthCookie = request.cookies.getAll().some((cookie) => cookie.name.startsWith("sb-"));
+  if (!hasAuthCookie) {
+    response.headers.set("Cache-Control", "private, no-store");
     applySecurityHeaders();
     return response;
   }

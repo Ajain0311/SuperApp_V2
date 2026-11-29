@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { getStaff, roleHome } from "@/lib/auth";
 import { supabaseConfig } from "@/lib/supabase/config";
 import { signIn } from "./actions";
+import { LoginSubmit } from "./login-submit";
 
 export default async function Login({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
   const staff = await getStaff();
@@ -14,17 +15,18 @@ export default async function Login({ searchParams }: { searchParams: Promise<{ 
 
   return (
     <main id="content" className="mx-auto flex min-h-screen max-w-md flex-col justify-center px-6">
-      <h1 className="mb-6 text-3xl font-semibold">Staff sign in</h1>
+      <h1 className="mb-2 text-3xl font-semibold">Staff sign in</h1>
+      <p className="mb-6 text-sm text-muted-foreground">SuperApp V2 · Store staff login</p>
       {!configured && <p role="status" className="mb-4">Staff sign-in is awaiting Supabase configuration.</p>}
-      {message && <p role="alert" className="mb-4 text-red-700">{message}</p>}
+      {message && <p role="alert" className="mb-4 rounded-lg bg-destructive/10 p-3 text-sm font-medium text-destructive">{message}</p>}
       <form action={signIn} className="grid gap-4">
-        <label className="grid gap-1">Email
-          <input required type="email" name="email" autoComplete="username" className="rounded-md border px-3 py-2" />
+        <label className="grid gap-1 text-sm font-medium">Email
+          <input required type="email" name="email" autoComplete="username" className="min-h-11 rounded-lg border border-border bg-background px-3 py-2 text-base" />
         </label>
-        <label className="grid gap-1">Password
-          <input required type="password" name="password" autoComplete="current-password" className="rounded-md border px-3 py-2" />
+        <label className="grid gap-1 text-sm font-medium">Password
+          <input required type="password" name="password" autoComplete="current-password" className="min-h-11 rounded-lg border border-border bg-background px-3 py-2 text-base" />
         </label>
-        <button disabled={!configured} type="submit" className="rounded-md bg-slate-900 px-4 py-2 text-white disabled:opacity-45">Sign in</button>
+        <LoginSubmit disabled={!configured} />
       </form>
     </main>
   );

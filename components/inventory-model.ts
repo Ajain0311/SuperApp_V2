@@ -69,10 +69,45 @@ const errors: Record<string, string> = {
   STAFF_REQUIRED: "Sign in with an active staff account to continue.",
   FORBIDDEN: "Your account cannot perform this action.",
   UNAUTHORIZED: "Sign in again to continue.",
+  SUPABASE_NOT_CONFIGURED: "Store connection is not configured yet.",
+  DATABASE_ERROR: "Could not complete the database request. Try again.",
+  MULTIPART_REQUIRED: "Audio upload format was invalid. Try recording again.",
+  ORIGIN_REJECTED: "Request blocked for security. Reload the page and try again.",
 };
 
 export function operationError(code: string | undefined, fallback: string) {
   return code && errors[code] ? errors[code] : fallback;
+}
+
+export function audioExtension(mimeType: string) {
+  const clean = mimeType.split(";")[0]?.trim().toLowerCase() ?? "";
+  if (clean.includes("mp4") || clean.includes("m4a")) return "m4a";
+  if (clean.includes("ogg")) return "ogg";
+  if (clean.includes("mpeg") || clean.includes("mp3")) return "mp3";
+  if (clean.includes("wav")) return "wav";
+  return "webm";
+}
+
+export async function readVoiceResponse(response: Response, fallback: string) {
+  const isJson = response.headers.get("content-type")?.toLowerCase().includes("application/json");
+  const body = isJson ? await response.json().catch(() => null) : null;
+  if (response.ok && body) return { ok: true as const, data: body };
+  const retryAfter = response.headers.get("Retry-After");
+  const code = body?.error?.code as string | undefined;
+  let message = operationError(
+    code,
+    response.status === 413
+      ? "This recording is too large. Record a shorter clip."
+      : response.status === 504
+        ? "Voice processing timed out. Try a shorter recording or search manually."
+        : response.status === 502 || response.status === 503
+          ? "Voice processing is unavailable right now. Use manual entry instead."
+          : fallback,
+  );
+  if (code === "AI_RATE_LIMITED" && retryAfter) {
+    message = `Voice provider is busy. Wait ${retryAfter}s before retrying.`;
+  }
+  return { ok: false as const, message, code, transcript: typeof body?.transcript === "string" ? body.transcript : "" };
 }
 
 export async function submitOperation(input: Record<string, unknown>, retry: { current: { payload: string; key: string } | undefined }) {

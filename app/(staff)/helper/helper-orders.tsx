@@ -76,21 +76,37 @@ function ManualSearch({ storeId, onApply, offline }: { storeId: string; onApply:
   const [searching, setSearching] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const searchSeq = useRef(0);
 
-  async function search(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (offline || searching || !query.trim()) return;
+  const runSearch = useCallback(async (raw: string) => {
+    const trimmed = raw.trim();
+    if (offline || !trimmed) return;
+    const seq = ++searchSeq.current;
     setSearching(true);
-    setResults(null);
     setError("");
     setNotice("");
     try {
-      setResults(await findProducts(storeId, query.trim()));
+      const found = await findProducts(storeId, trimmed);
+      if (seq === searchSeq.current) setResults(found);
     } catch (err) {
-      setError(message(err, "Could not search the catalogue."));
+      if (seq === searchSeq.current) setError(message(err, "Could not search the catalogue."));
     } finally {
-      setSearching(false);
+      if (seq === searchSeq.current) setSearching(false);
     }
+  }, [offline, storeId]);
+
+  useEffect(() => {
+    const trimmed = query.trim();
+    if (offline || trimmed.length < 2) return;
+    const timer = window.setTimeout(() => {
+      void runSearch(trimmed);
+    }, 250);
+    return () => window.clearTimeout(timer);
+  }, [offline, query, runSearch]);
+
+  async function search(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    await runSearch(query);
   }
 
   function add(product: VoiceOrderProduct) {
@@ -106,7 +122,7 @@ function ManualSearch({ storeId, onApply, offline }: { storeId: string; onApply:
         <label className="grid min-w-0 flex-1 gap-1 text-sm">
           Product name, SKU, or barcode
           <input className={input} value={query} onChange={(event) => setQuery(event.target.value)}
-            maxLength={200} type="search" required disabled={searching} />
+            maxLength={200} type="search" required />
         </label>
         <button className={secondary} disabled={offline || searching || !query.trim()}>{searching ? "Searching…" : "Search"}</button>
       </form>
@@ -197,6 +213,16 @@ export function HelperOrders({ storeId, userId }: { storeId: string; userId: str
         }
         draftsRef.current = recovered;
         setDrafts(recovered);
+        const firstId = Object.keys(recovered)[0];
+        if (firstId) {
+          setSelectedId((current) => current || firstId);
+        } else {
+          const localId = crypto.randomUUID();
+          const initial: Draft = { localId, orderId: null, version: null, createdAt: new Date().toISOString(), items: [] };
+          draftsRef.current = { [localId]: initial };
+          setDrafts(draftsRef.current);
+          setSelectedId(localId);
+        }
       } catch {
         setStorageError("Drafts cannot be stored on this device. Keep this page open while editing.");
       }

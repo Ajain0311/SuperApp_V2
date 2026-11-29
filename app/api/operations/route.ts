@@ -1,7 +1,54 @@
 import { matchQuery, mutation } from "@/lib/contracts";
+import type { StaffRole } from "@/lib/auth";
 import { databaseFailure, failure, registrationSku, reply, sameOrigin, staffSession } from "@/lib/inventory-api";
 
 const maxJsonBodyBytes = 1024 * 1024;
+
+const allowedRoles: Record<(typeof mutation)["_output"]["operation"], readonly StaffRole[]> = {
+  REGISTER_PRODUCT: ["ADMIN"],
+  BULK_REGISTER_PRODUCTS: ["ADMIN"],
+  RESTOCK: ["ADMIN"],
+  RECONCILE_STOCK: ["ADMIN"],
+  UPDATE_PRICE: ["ADMIN"],
+  PUT_PRODUCT_ALIAS: ["ADMIN"],
+  UPDATE_PRODUCT_IDENTITY: ["ADMIN"],
+  SET_STAFF_ACCESS: ["ADMIN"],
+  SAVE_ORDER: ["ADMIN", "HELPER", "BILLER"],
+  TRANSITION_ORDER: ["ADMIN", "HELPER", "BILLER"],
+  REVIEW_ORDER: ["ADMIN", "BILLER"],
+  FINALIZE_INVOICE: ["ADMIN", "BILLER"],
+};
+
+async function readBoundedJson(request: Request) {
+  if (Number(request.headers.get("content-length")) > maxJsonBodyBytes) return failure("PAYLOAD_TOO_LARGE", 413);
+  const reader = request.body?.getReader();
+  if (!reader) return null;
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value.length;
+      if (size > maxJsonBodyBytes) {
+        await reader.cancel().catch(() => undefined);
+        return failure("PAYLOAD_TOO_LARGE", 413);
+      }
+      chunks.push(value);
+    }
+    const bytes = new Uint8Array(size);
+    let offset = 0;
+    for (const chunk of chunks) {
+      bytes.set(chunk, offset);
+      offset += chunk.length;
+    }
+    return JSON.parse(new TextDecoder().decode(bytes)) as unknown;
+  } catch {
+    return null;
+  } finally {
+    reader.releaseLock();
+  }
+}
 
 export async function POST(request: Request) {
   if (!sameOrigin(request)) return failure("ORIGIN_REJECTED", 403);
@@ -13,7 +60,8 @@ export async function POST(request: Request) {
   if (session.response) return session.response;
   const { staff, supabase } = session;
 
-  const body = await request.json().catch(() => null);
+  const body = await readBoundedJson(request);
+  if (body instanceof Response) return body;
   const match = matchQuery.safeParse(body);
   if (match.success) {
     const { query, brand, variant, package_size, package_unit } = match.data;
@@ -27,11 +75,8 @@ export async function POST(request: Request) {
   const parsed = mutation.safeParse(body);
   if (!parsed.success) return failure("INVALID_INPUT", 400);
   const input = parsed.data;
-  const billingOperation = input.operation === "FINALIZE_INVOICE" || input.operation === "REVIEW_ORDER";
-  if (staff.role === "HELPER" && (billingOperation || (input.operation === "TRANSITION_ORDER" && input.action !== "CANCEL"))) {
-    return failure("FORBIDDEN", 403);
-  }
-  if (!billingOperation && input.operation !== "SAVE_ORDER" && input.operation !== "TRANSITION_ORDER" && staff.role !== "ADMIN") {
+  if (!allowedRoles[input.operation].includes(staff.role)) return failure("FORBIDDEN", 403);
+  if (staff.role === "HELPER" && input.operation === "TRANSITION_ORDER" && input.action !== "CANCEL") {
     return failure("FORBIDDEN", 403);
   }
 

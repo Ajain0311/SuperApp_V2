@@ -76,7 +76,9 @@ export function VoiceRecorder({ onAudio, onReset, disabled = false, quick = fals
         microphone.getTracks().forEach((track) => track.stop());
         if (controller.signal.aborted) return;
         const recording = new Blob(chunks, { type: current.mimeType || chunks[0]?.type || "audio/webm" });
-        if (recording.size) {
+        if (recording.size > 3.9 * 1024 * 1024) {
+          setError("This recording is too large. Record a shorter clip and try again.");
+        } else if (recording.size) {
           previewUrl.current = URL.createObjectURL(recording);
           setPreview(previewUrl.current);
           setAudio(recording);
@@ -98,8 +100,18 @@ export function VoiceRecorder({ onAudio, onReset, disabled = false, quick = fals
     } catch (cause) {
       stream.current?.getTracks().forEach((track) => track.stop());
       if (controller.signal.aborted) return;
-      const denied = cause instanceof DOMException && cause.name === "NotAllowedError";
-      setError(denied ? "Allow microphone access in your browser settings, then try again." : "Could not start the microphone. Check that it is connected.");
+      const name = cause instanceof DOMException ? cause.name : "";
+      const message =
+        name === "NotAllowedError"
+          ? "Allow microphone access in your browser settings, then try again."
+          : name === "NotFoundError"
+            ? "No microphone was found on this device. Connect a microphone or enter details manually."
+            : name === "NotReadableError"
+              ? "Your microphone is busy in another app. Close the other app and try again."
+              : name === "SecurityError"
+                ? "Microphone access requires a secure HTTPS connection."
+                : "Could not start the microphone. Check that it is connected or enter details manually.";
+      setError(message);
       setState("idle");
     }
   }
@@ -150,7 +162,7 @@ export function VoiceRecorder({ onAudio, onReset, disabled = false, quick = fals
           {quick && <Mic size={20} aria-hidden="true" />}{audio ? "Record again" : "Start recording"}
         </button>}
         {state !== "idle" || audio ? <button type="button" className={button} disabled={disabled && state === "idle"} onClick={cancel}>Cancel</button> : null}
-        {state === "idle" && audio && !quick && <button type="button" className={`${button} bg-primary text-primary-foreground`} disabled={disabled} onClick={() => void transcribe()}>{error ? "Retry transcription" : "Transcribe"}</button>}
+        {state === "idle" && audio && (!quick || error) && <button type="button" className={`${button} bg-primary text-primary-foreground`} disabled={disabled} onClick={() => void transcribe()}>{error ? "Retry transcription" : "Transcribe"}</button>}
         {state === "permission" && <span role="status">Waiting for microphone permission…</span>}
         {state === "stopping" && <span role="status">Preparing audio…</span>}
         {state === "processing" && <span role="status">Processing audio…</span>}

@@ -58,7 +58,7 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
             {linesResult.data.map((item) => <tr className="border-b border-border align-top" key={item.id}>
               <td className="py-2 pr-2">
                 <div>{[item.brand, item.product_name, item.variant].filter(Boolean).join(" · ")}</div>
-                <div>{item.sku_code} · {item.package_size} {item.package_unit}</div>
+                <div className="break-all">{item.sku_code} · {item.package_size} {item.package_unit}</div>
                 {item.gst_rate !== null && <div>GST {item.gst_rate}% · {formatInr(item.line_tax)} {item.gst_code}</div>}
               </td>
               <td className="py-2">{item.quantity} {item.selling_unit}</td>

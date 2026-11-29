@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { VoiceRecorder } from "@/components/voice-recorder";
-import { operationError, productLabel, type Candidate, type VoicePreview } from "@/components/inventory-model";
+import { audioExtension, productLabel, readVoiceResponse, type Candidate, type VoicePreview } from "@/components/inventory-model";
 import { Card } from "@/components/ui/card";
 import { formatInr } from "@/lib/billing-money";
 import { normalizeVoiceOrderQuantity } from "@/lib/voice-order-quantity";
@@ -75,10 +75,13 @@ export function HelperVoicePreview({ onApply, offline = false, onManual }: {
 
   async function previewAudio(audio: Blob, signal: AbortSignal) {
     clearPreview();
+    if (audio.size > 3.9 * 1024 * 1024) {
+      setError("This recording is too large. Record a shorter clip or search manually.");
+      return;
+    }
     setRecognizing(true);
     const form = new FormData();
-    const extension = audio.type.includes("mp4") ? "mp4" : audio.type.includes("ogg") ? "ogg" : "webm";
-    form.set("audio", audio, `order.${extension}`);
+    form.set("audio", audio, `order.${audioExtension(audio.type)}`);
     form.set("language", language);
     form.set("mode", "CREATE_ORDER");
 
@@ -89,15 +92,15 @@ export function HelperVoicePreview({ onApply, offline = false, onManual }: {
         body: form,
         signal: AbortSignal.any([signal, timeout]),
       });
-      const payload = await response.json();
+      const parsed = await readVoiceResponse(response, "Voice preview is unavailable. You can still add products manually.");
       if (signal.aborted) return;
-      if (!response.ok) {
-        setTranscript(payload.transcript ?? "");
-        setError(operationError(payload.error?.code, "Voice preview is unavailable. You can still add products manually."));
+      if (!parsed.ok) {
+        if (parsed.transcript) setTranscript(parsed.transcript);
+        setError(parsed.message);
         return;
       }
 
-      const data: OrderPreview = payload.data;
+      const data: OrderPreview = parsed.data.data;
       setPreview(data);
       setTranscript(data.transcript);
       setCorrections(data.extraction.items.map((item, index) => {
@@ -201,7 +204,7 @@ export function HelperVoicePreview({ onApply, offline = false, onManual }: {
         return (
           <div key={index} className="space-y-2 rounded-md border p-3">
             <p className="font-medium">{item.product_name ?? "Unresolved product"}</p>
-            <label className="flex items-center gap-2 text-sm">
+            <label className="flex min-h-11 items-center gap-2 text-sm">
               <input type="checkbox" checked={correction.skipped} onChange={(event) => updateCorrection(index, { skipped: event.target.checked })} />
               Skip this line
             </label>
@@ -209,7 +212,9 @@ export function HelperVoicePreview({ onApply, offline = false, onManual }: {
               <>
                 {match?.candidates.length ? (
                   <fieldset className="space-y-1">
-                    <legend className="mb-1 text-sm font-medium">Product variant</legend>
+                    <legend className="mb-1 text-sm font-medium">
+                      {match.candidates.length > 1 && !correction.productId ? "Multiple matching products found — select the right SKU" : "Product variant"}
+                    </legend>
                     {match.candidates.map((candidate) => (
                       <label key={candidate.product_id} className="flex min-h-11 items-center gap-3 rounded-md border p-2 text-sm has-checked:border-primary has-checked:bg-accent">
                         <input type="radio" name={`variant-${index}`} checked={candidate.product_id === correction.productId}
@@ -235,6 +240,9 @@ export function HelperVoicePreview({ onApply, offline = false, onManual }: {
                 </label>
                 {correction.action !== "REMOVE" && <label className="grid gap-1 text-sm">
                   Quantity {product ? `(${product.selling_unit})` : ""}
+                  {product && !correction.quantity && item.quantity !== null && (
+                    <span className="text-xs text-amber-900">Heard: {item.quantity} {item.quantity_unit ?? ""}. Enter quantity in {product.selling_unit}.</span>
+                  )}
                   <input className={inputClass} value={correction.quantity} onChange={(event) => updateCorrection(index, { quantity: event.target.value })} inputMode={product?.selling_unit === "pc" ? "numeric" : "decimal"} />
                 </label>}
               </>
