@@ -28,13 +28,19 @@ Historical note: an earlier probe against `c3a94ca` checked the legacy `martappv
 
 ## Timings and targets
 
-Live `bom1::iad1` baseline timings (`bc23958` / `8cbd5b1`, prior to latency rescue):
-- Helper local search (`"Rice"`): **24 ms**; local cart add: **43 ms**.
-- `DICTATE_FIELD` (`test-speech.wav`): **7,079 ms** total (`stt;dur=567.6 ms` Groq STT).
-- Invoice finalization (`billing-counter`): **3,913 ms**.
-- Login submit -> interactive workspace: **8,295 ms** warm (`BILLER`/`ADMIN`), **21,451–39,694 ms** cold/spike (`HELPER`).
+Live `bom1::iad1` before/after comparison on `https://martproductfortest.vercel.app/`:
 
-Post-stabilization live timings will be recorded immediately after pushing and redeploying.
+| Metric | Baseline (`bc23958`/`8cbd5b1`, `iad1`) | Post-rescue (`6cdd6a7`, `iad1`) | Notes |
+| --- | --- | --- | --- |
+| Cold `HELPER` login (ready) | `21,451 ms` (`10,431 ms` submit) | **`6,966 ms`** (`5,442 ms` submit) | Eliminated `10,061 ms` `/_rsc` prefetch |
+| Warm login submit | `8,267–36,817 ms` | **`3,083 ms`** median / **`3,638 ms`** p95 | Cross-ocean `iad1` ↔ `ap-northeast-1` remains |
+| Warm login ready | `8,295–39,694 ms` | **`3,877 ms`** median / **`4,496 ms`** p95 | Zero concurrent `/_rsc` prefetch storm |
+| Helper search / cart add | `24 ms` / `43 ms` | **`51–88 ms`** / **`89–99 ms`** (3 concurrent) | Local in-memory matcher |
+| `DICTATE_FIELD` voice | `7,079 ms` (`567.6 ms` STT) | **`2,204–3,806 ms`** normal (`218.9–754.1 ms` STT) | Zero Urdu/Devanagari across 8 clips |
+| `CREATE_ORDER` voice | `5,713 ms` | **`5,366 ms`** (`1,112 ms` voice, `1,429 ms` match) | Matched `DEMO-RICE-1KG` |
+| Invoice finalization | `3,913 ms` | **`2,413 ms`** (`2,783 ms` bill render) | Skipped `proxy.ts` duplicate `getClaims()` |
+
+**Remaining platform blocker for `<1–2s` target:** `X-Vercel-Id` still shows `bom1::iad1` (Virginia) instead of `hnd1` (Tokyo). Switching **Vercel Dashboard → `martproductfortest` → Settings → Functions → Function Region** to `hnd1` requires owner Dashboard access (or authorized Vercel CLI/token).
 
 ## Hosting and database findings
 

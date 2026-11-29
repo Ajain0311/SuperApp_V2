@@ -19,7 +19,15 @@ Customer text and mobile fields use reusable `FieldMic` controls and the `DICTAT
   - Biller invoice finalization: `3,913 ms`.
 - **Latency rescue fixes applied:** skipped duplicate `proxy.ts` `getClaims()` on `/api/*` and `POST /login`; skipped `getStaff()` on `/login` without `sb-` cookies; wrapped `createSupabaseServerClient()` in React `cache()`; parallelized `stores` read in `/billing`; disabled eager `<Link prefetch={false}>` across `StaffLayout` and `/admin`; enforced permanent Roman/Latin Indian English normalization (`lib/voice-field.ts`, `lib/ai-provider.ts`, `app/api/voice/preview/route.ts`); removed manual language dropdowns in voice UIs; and added stale-fill sequence guards in `FieldMic`.
 
-The implementation was tested with the 9-migration isolated PGlite fixture, go-live lifecycle checks, regression guards, Indian English voice normalization checks, TypeScript, ESLint, production build, and production dependency audit (`0` vulnerabilities). The hosted migration ledger reports 9/9 migrations, including `20261129000900`.
+The implementation was tested with the 9-migration isolated PGlite fixture, go-live lifecycle checks, regression guards, Indian English voice normalization checks, TypeScript, ESLint, production build (`23` static JS chunks, `1,128,941` bytes raw), and production dependency audit (`0` vulnerabilities). The hosted migration ledger reports 9/9 migrations, including `20261129000900`.
+
+### Post-rescue live Vercel benchmarks (`6cdd6a7` on `bom1::iad1`)
+
+- **Cold/first `HELPER` login:** `/login` `2,547 ms`, submit `5,442 ms`, interactive ready `6,966 ms` (`-67.5%` vs `21,451 ms` baseline; `0` `/_rsc` prefetches).
+- **Warm login (4 runs: `ADMIN`, `BILLER`, `HELPER` ×2):** submit median **`3,083 ms`**, p95 **`3,638 ms`**; interactive ready median **`3,877 ms`**, p95 **`4,496 ms`** (`-53%` to `-89%` vs `8,295–39,694 ms` baseline).
+- **3-worker concurrent helper local search & cart:** search **`51–88 ms`**, cart add **`89–99 ms`**; manual language selector count `0`.
+- **Live Groq voice (`whisper-large-v3-turbo` / `openai/gpt-oss-20b`):** `DICTATE_FIELD` STT server duration **`218.9–754.1 ms`**, normal total **`2,204–3,806 ms`** (down from `7,079 ms`; one network outlier `76,145 ms` with `stt;dur=218.9 ms`); `CREATE_ORDER` (`2 packets Basmati Rice`) **`5,366 ms`** (`voice;dur=1,112.0 ms`, `match;dur=1,429.1 ms`), matched `DEMO-RICE-1KG`; zero non-Latin/Urdu/Devanagari scripts emitted across all 8 clips.
+- **Invoice finalization (`FINALIZE_INVOICE`):** **`2,413 ms`** (down `-38%` from `3,913 ms`), digital bill navigation **`2,783 ms`** (`88bde811-2fdf-441f-ac71-d17cbfab324e`).
 
 ## Scope and method
 
