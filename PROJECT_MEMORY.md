@@ -200,6 +200,14 @@ Restore the authorized development configuration and run a three-helper, one-bil
 - Added `.github/workflows/ci.yml` for `main` pushes and pull requests. It pins Node 22.11.0 and uses `npm ci`, typecheck, lint, the isolated test and the production build without credentials or a production database connection.
 - Fresh clean verification passed `npm ci`, TypeScript, ESLint, `npm test`, `npm run build` and `npm audit` (zero vulnerabilities). Local Phase 4 migrations, native PostgreSQL concurrency and mocked integration fixtures also passed.
 
+### Phase 6.2 performance diagnosis
+
+- Local mobile-emulated production login measured 190 ms median and 200 ms sample p95 warm navigation, versus 664 ms median and 932 ms p95 in development. First request after server start measured 2,699 ms production and 13,509 ms development. These are local measurements, not hosted LCP or real-device metrics.
+- Isolated 10,000-SKU PGlite measurements remained under the 200 ms search target: exact SKU p95 66.8 ms, product-name p95 105.6 ms, and admin text filter p95 90.7 ms. Shared prefixes make fuzzy search low-selectivity; no unproven index migration was added.
+- Request-scoped React memoization now deduplicates zero-argument `getStaff()` calls within a server render while preserving explicitly supplied API/login clients. This removes one duplicate profile lookup where layout and protected page both authenticate, without caching private data across users.
+- Voice/provider, hosted Supabase, physical mobile, LCP/INP/CLS, signed-in Realtime and invoice latency remain blocked by authorized hosted configuration or real device access. See docs/PERFORMANCE_REPORT.md for measured evidence and next steps.
+- A synthetic signed-in mobile-emulation fixture measured warm helper search at 180 ms median and 227 ms sample p95; cart additions were local-only at 122 ms median and 183 ms p95 including automation overhead. Startup issued six reads because the mount and Realtime subscription confirmation both refresh. Preserve that correctness behavior until a hosted trace supports safe coalescing.
+
 ### Latest hosted setup
 
 - Applied both Phase 1 SQL migrations to the hosted Supabase project over verified TLS. Created SuperApp Demo Shop with one admin, one biller and three helpers. Verified password sign-in and the active profile role for all five accounts through the public client.
