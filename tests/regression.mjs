@@ -32,9 +32,16 @@ assert.match(loginPageSource, /name="username"/, "Login page must use username i
 const loginActionsSource = readFileSync(new URL("../app/login/actions.ts", import.meta.url), "utf8");
 assert.match(loginActionsSource, /@superapp\.local/, "Login action must map plain usernames to @superapp.local");
 
-// 7. Verify customer order fields & field dictation mode
+// 7. Verify customer order fields, Indian English voice policy & performance guards
 const contractsSource = readFileSync(new URL("../lib/contracts.ts", import.meta.url), "utf8");
 assert.match(contractsSource, /customer:\s*z\.strictObject/, "SAVE_ORDER contract must validate optional customer payload");
 assert.match(voiceRouteSource, /DICTATE_FIELD/, "Voice preview route must support DICTATE_FIELD mode");
+assert.match(voiceRouteSource, /AI_UNSUPPORTED_SCRIPT/, "Voice preview route must reject unsupported scripts");
+const fieldMicSource = readFileSync(new URL("../components/field-mic.tsx", import.meta.url), "utf8");
+assert.match(fieldMicSource, /requestSeq/, "FieldMic must guard against stale cross-order fills");
+const staffLayoutSource = readFileSync(new URL("../app/(staff)/layout.tsx", import.meta.url), "utf8");
+assert.match(staffLayoutSource, /prefetch=\{false\}/, "Staff layout links must disable eager prefetching");
+const proxySource = readFileSync(new URL("../proxy.ts", import.meta.url), "utf8");
+assert.match(proxySource, /isApiRoute/, "Proxy must skip duplicate getClaims() on /api/* routes");
 
-console.log("Verified voice, security, build, login, customer dictation, and billing regression guards.");
+console.log("Verified voice, security, build, login, latency, customer dictation, and billing regression guards.");

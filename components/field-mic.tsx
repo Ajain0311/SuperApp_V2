@@ -11,18 +11,20 @@ type Props = {
 
 export function FieldMic({ label, kind = "text", unit, disabled, name, onFill }: Props) {
   const container = useRef<HTMLDivElement>(null);
+  const requestSeq = useRef(0);
   const [filled, setFilled] = useState(false);
   async function dictate(audio: Blob, signal: AbortSignal) {
+    const seq = ++requestSeq.current;
     const form = new FormData();
     form.set("mode", "DICTATE_FIELD");
     form.set("audio", audio, `field.${audioExtension(audio.type)}`);
     const response = await fetch("/api/voice/preview", { method: "POST", body: form, signal });
     const result = await readVoiceResponse(response, "Could not fill this field. Try again or type the value.");
     if (!result.ok) throw new Error(result.message);
-    if (signal.aborted) return;
+    if (signal.aborted || seq !== requestSeq.current) return;
     const text = result.data?.data?.transcript;
     const value = typeof text === "string" ? normalizeDictation(text, kind, unit) : null;
-    if (!value) throw new Error(`Could not recognize ${label.toLowerCase()}. Try again or type it.`);
+    if (!value) throw new Error(`Could not recognize ${label.toLowerCase()} in Indian English. Try again or type it.`);
     if (onFill) onFill(value);
     else {
       const field = container.current?.closest("form")?.elements.namedItem(name);
@@ -34,7 +36,10 @@ export function FieldMic({ label, kind = "text", unit, disabled, name, onFill }:
     setFilled(true);
   }
   return <div ref={container} className="inline-flex items-center gap-1">
-    <VoiceRecorder quick compactLabel={`Dictate ${label}`} disabled={disabled} onAudio={dictate} onReset={() => setFilled(false)} />
+    <VoiceRecorder quick compactLabel={`Dictate ${label}`} disabled={disabled} onAudio={dictate} onReset={() => {
+      ++requestSeq.current;
+      setFilled(false);
+    }} />
     {filled && <span role="status" className="text-xs text-muted-foreground">Filled</span>}
   </div>;
 }

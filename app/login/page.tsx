@@ -1,3 +1,4 @@
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { getStaff, roleHome } from "@/lib/auth";
 import { supabaseConfig } from "@/lib/supabase/config";
@@ -5,7 +6,8 @@ import { signIn } from "./actions";
 import { LoginSubmit } from "./login-submit";
 
 export default async function Login({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
-  const staff = await getStaff();
+  const hasAuthCookie = (await cookies()).getAll().some((cookie) => cookie.name.startsWith("sb-"));
+  const staff = hasAuthCookie ? await getStaff() : null;
   if (staff) redirect(roleHome(staff.role));
   const { error } = await searchParams;
   const configured = supabaseConfig() !== null;

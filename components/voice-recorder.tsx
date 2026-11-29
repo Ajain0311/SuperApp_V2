@@ -67,13 +67,15 @@ export function VoiceRecorder({ onAudio, onReset, disabled = false, quick = fals
     setPreview("");
     setSeconds(0);
     try {
-      const microphone = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1 } });
+      const microphone = await navigator.mediaDevices.getUserMedia({
+        audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+      });
       if (controller.signal.aborted) {
         microphone.getTracks().forEach((track) => track.stop());
         return;
       }
       stream.current = microphone;
-      const preferredMimeType = ["audio/webm", "audio/mp4", "audio/ogg"].find((type) => MediaRecorder.isTypeSupported(type));
+      const preferredMimeType = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4", "audio/ogg"].find((type) => MediaRecorder.isTypeSupported(type));
       const current = new MediaRecorder(microphone, {
         audioBitsPerSecond: 34000,
         ...(preferredMimeType && { mimeType: preferredMimeType }),
@@ -91,8 +93,10 @@ export function VoiceRecorder({ onAudio, onReset, disabled = false, quick = fals
         if (recording.size > 3.9 * 1024 * 1024) {
           setError("This recording is too large. Record a shorter clip and try again.");
         } else if (recording.size) {
-          previewUrl.current = URL.createObjectURL(recording);
-          setPreview(previewUrl.current);
+          if (!compactLabel) {
+            previewUrl.current = URL.createObjectURL(recording);
+            setPreview(previewUrl.current);
+          }
           setAudio(recording);
           if (quick) {
             void transcribe(recording);

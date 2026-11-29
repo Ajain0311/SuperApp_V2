@@ -1,5 +1,26 @@
 # Phase 6.2 performance report
 
+## Phase 7 voice-first customer workflow update (2026-11-29)
+
+The canonical production URL is `https://martproductfortest.vercel.app/`. Anonymous root probes returned HTTP 200 in five samples; one request timed out at 11.0 s and successful requests took 1.84–10.45 s from that workstation. The Vercel response identifiers showed `bom1::iad1`; that is edge/request routing evidence, not an authenticated application benchmark. No signed-in search, billing, voice, or browser waterfall was captured in that earlier pass (`8cbd5b1`).
+
+The helper loads a store-scoped authenticated catalogue in memory when the complete active catalog contains at most 200 products. Local matching adds no network round trip; database results remain authoritative for price and stock. Catalogs over that limit use the prior server search. An isolated JavaScript fixture benchmark of the local matcher (500 runs per query) measured p95 0.003–0.006 ms for 8 products, 0.155–0.221 ms for 1,000, 0.643–0.764 ms for 5,000, and 1.415–1.422 ms for 10,000. The 1,000–10,000 results characterize the matcher only; those sizes are not enabled in the client cache. These numbers exclude catalogue loading, network, browser rendering and automation.
+
+Customer text and mobile fields use reusable `FieldMic` controls and the `DICTATE_FIELD` endpoint. That endpoint runs STT + deterministic Indian English normalization and invokes lightweight script normalization only if non-Latin output occurs. Existing live English voice timings remain in `PROJECT_MEMORY.md`.
+
+### Pre-rescue live Vercel baseline (`bc23958` / `8cbd5b1` on `bom1::iad1`)
+
+- **Authenticated waterfall probe (`probe-waterfall.mjs`, `bom1::iad1`):**
+  - Cold/first `HELPER` login: `/login` `4,599 ms`, submit `POST /login` -> `/helper` URL commit `10,431 ms`, interactive ready `21,451 ms` (delayed by unrequested `GET /?_rsc` prefetch taking `10,061 ms`).
+  - Warm logins: `HELPER` submit->URL `36,817 ms` (including a `33,053 ms` cold/remote `GET /helper` lambda), `ADMIN` `8,267 ms` (`8,295 ms` ready, spawning 4 concurrent `/_rsc` prefetches), `BILLER` `8,275 ms` (`8,295 ms` ready).
+- **Live UAT timings (`live-uat-v2.mjs`):**
+  - Helper local search (`"Rice"`): `24 ms`; cart add: `43 ms`.
+  - Live `DICTATE_FIELD` probe (`test-speech.wav`): `200 OK`, Groq STT `567.6 ms` (`Server-Timing: stt;dur=567.6`), `7,079 ms` total request.
+  - Biller invoice finalization: `3,913 ms`.
+- **Latency rescue fixes applied:** skipped duplicate `proxy.ts` `getClaims()` on `/api/*` and `POST /login`; skipped `getStaff()` on `/login` without `sb-` cookies; wrapped `createSupabaseServerClient()` in React `cache()`; parallelized `stores` read in `/billing`; disabled eager `<Link prefetch={false}>` across `StaffLayout` and `/admin`; enforced permanent Roman/Latin Indian English normalization (`lib/voice-field.ts`, `lib/ai-provider.ts`, `app/api/voice/preview/route.ts`); removed manual language dropdowns in voice UIs; and added stale-fill sequence guards in `FieldMic`.
+
+The implementation was tested with the 9-migration isolated PGlite fixture, go-live lifecycle checks, regression guards, Indian English voice normalization checks, TypeScript, ESLint, production build, and production dependency audit (`0` vulnerabilities). The hosted migration ledger reports 9/9 migrations, including `20261129000900`.
+
 ## Scope and method
 
 Measurements used a local production build and local development server in mobile browser emulation (390 x 844, touch enabled, 4x CPU throttle). They do not represent hosted Supabase, production Vercel edge latency, real device hardware, or configured AI providers. No production database or credentials were used.

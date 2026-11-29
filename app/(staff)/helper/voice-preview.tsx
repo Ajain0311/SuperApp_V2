@@ -46,7 +46,6 @@ export function HelperVoicePreview({ onApply, offline = false, onManual }: {
   offline?: boolean;
   onManual: () => void;
 }) {
-  const [language, setLanguage] = useState("hinglish");
   const [preview, setPreview] = useState<OrderPreview | null>(null);
   const [corrections, setCorrections] = useState<Correction[]>([]);
   const [transcript, setTranscript] = useState("");
@@ -82,7 +81,7 @@ export function HelperVoicePreview({ onApply, offline = false, onManual }: {
     setRecognizing(true);
     const form = new FormData();
     form.set("audio", audio, `order.${audioExtension(audio.type)}`);
-    form.set("language", language);
+    form.set("language", "auto");
     form.set("mode", "CREATE_ORDER");
 
     const timeout = AbortSignal.timeout(50_000);
@@ -161,22 +160,10 @@ export function HelperVoicePreview({ onApply, offline = false, onManual }: {
 
   return (
     <Card className="space-y-4 p-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
+      <div className="space-y-1">
         <h2 className="text-lg font-semibold">Add products by voice</h2>
-        <label className="flex flex-wrap items-center gap-2 text-sm">
-        Recording language
-        <select value={language} onChange={(event) => setLanguage(event.target.value)} className={inputClass}>
-          <option value="hinglish">Hinglish</option>
-          <option value="hi">Hindi</option>
-          <option value="en">English</option>
-        </select>
-        </label>
+        <p className="text-sm text-muted-foreground">Speak in Indian English, Hindi or Hinglish (e.g. “2 packets Amul milk”, “5 kg rice”). Fills automatically in Indian English.</p>
       </div>
-      {language === "en"
-        ? <p className="text-sm text-muted-foreground">Say the product, pack size and quantity. For example, “Two 500 g packs of atta.”</p>
-        : <p className="text-sm text-muted-foreground" lang={language === "hi" ? "hi" : "hi-Latn"}>
-          {language === "hi" ? "नाम, पैक का आकार और मात्रा बोलें। जैसे, ‘500 ग्राम आटे के दो पैकेट।’" : "Product ka naam, pack size aur quantity boliye. Jaise, “500 gram atta ke do packets.”"}
-        </p>}
       {offline && <p className="text-sm text-muted-foreground">Reconnect to send a recording.</p>}
       <VoiceRecorder key={recordingId} onAudio={previewAudio} onReset={clearPreview} disabled={offline} quick />
       {recognizing && <p className="text-sm text-muted-foreground">Identifying products from your recording.</p>}

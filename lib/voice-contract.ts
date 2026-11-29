@@ -30,6 +30,7 @@ const voiceItem = z.strictObject({
 
 export const inventoryVoiceExtraction = z.strictObject({
   spoken_mode: voiceMode.nullable(),
+  normalized_transcript: z.string().min(1).max(12_000).nullable(),
   items: z.array(voiceItem).max(100),
 });
 

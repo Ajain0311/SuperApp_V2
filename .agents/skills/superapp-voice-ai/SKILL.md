@@ -17,7 +17,8 @@ description: >-
 - Integrate speech recognition and structured extraction of brand, variant, package size, unit, quantity, and intent, including bulk registration.
 - Match products and surface ambiguity.
 - Distinguish registration, restocking, reconciliation, pricing, and customer order commands.
-- Use `DICTATE_FIELD` for selected-field dictation: run STT only, return the transcript without structured extraction or product matching, and apply numeric/mobile normalization on the client. Keep the user's selected field editable and validate it through the normal business flow.
+- **Permanent Voice Language Policy:** Accept Indian English, Hindi, Hinglish, and Indian accents automatically without requiring workers to pick a language. All visible transcripts, extractions, and voice-filled fields must output **Indian English in Roman/Latin script with standard Arabic digits (`0-9`) only** — never Urdu, Arabic, Devanagari, or other unsupported scripts. Preserve customer names, surnames, brands, variants, and SKUs.
+- Reuse the single existing structured extraction call to normalize product/order commands into Indian English; use `DICTATE_FIELD` (STT + deterministic normalizer, invoking lightweight script normalization only if non-Latin script is detected) for field dictation, and reject unnormalizable unsupported scripts cleanly rather than corrupting fields.
 - Never invent attributes, quantities, or prices, and never mutate inventory directly.
 
 ## Constraints

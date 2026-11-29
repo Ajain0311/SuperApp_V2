@@ -1,13 +1,14 @@
 import { z } from "zod";
-import { speechToText, structuredExtraction } from "@/lib/ai-provider";
+import { normalizeTranscriptToIndianEnglish, speechToText, structuredExtraction } from "@/lib/ai-provider";
 import { databaseFailure, failure, reply, sameOrigin, staffSession } from "@/lib/inventory-api";
 import { voiceMode } from "@/lib/voice-contract";
+import { hasUnsupportedScript, normalizeTextToIndianEnglish } from "@/lib/voice-field";
 import { normalizeVoiceOrderQuantity } from "@/lib/voice-order-quantity";
 
 export const maxDuration = 60;
 
 const maxBodyBytes = 4 * 1024 * 1024;
-const languages = z.enum(["hi", "en", "hinglish"]);
+const languages = z.enum(["hi", "en", "hinglish", "auto"]);
 const statuses = {
   not_configured: 503,
   invalid_input: 400,
@@ -57,6 +58,12 @@ function providerFailure(result: { code: keyof typeof statuses; retryAfterSecond
   return reply({ error: { code: `AI_${result.code.toUpperCase()}` }, transcript }, statuses[result.code], headers);
 }
 
+function cleanLatin(text: string | null | undefined): string | null {
+  if (!text) return null;
+  const normalized = normalizeTextToIndianEnglish(text);
+  return normalized && !hasUnsupportedScript(normalized) ? normalized : null;
+}
+
 export async function POST(request: Request) {
   if (!sameOrigin(request)) return failure("ORIGIN_REJECTED", 403);
   if (request.headers.get("content-type")?.split(";")[0]?.trim().toLowerCase() !== "multipart/form-data") {
@@ -79,19 +86,35 @@ export async function POST(request: Request) {
   const speech = await speechToText.transcribe(audio, language.data);
   if (!speech.ok) return providerFailure(speech);
 
-  const transcript = speech.data.text;
+  const rawTranscript = speech.data.text;
   if (dictating) {
-    return reply({ data: { transcript } }, 200, {
-      "Server-Timing": `stt;dur=${(performance.now() - processingStarted).toFixed(1)}`,
-    });
+    let normalized = normalizeTextToIndianEnglish(rawTranscript);
+    let normDur = 0;
+    const sttDur = performance.now() - processingStarted;
+    if (hasUnsupportedScript(normalized)) {
+      const normStart = performance.now();
+      const fallback = await normalizeTranscriptToIndianEnglish(rawTranscript);
+      normDur = performance.now() - normStart;
+      if (!fallback.ok) return providerFailure(fallback);
+      normalized = normalizeTextToIndianEnglish(fallback.data);
+    }
+    if (!normalized || hasUnsupportedScript(normalized)) return failure("AI_UNSUPPORTED_SCRIPT", 422);
+    const timing = normDur ? `stt;dur=${sttDur.toFixed(1)}, norm;dur=${normDur.toFixed(1)}` : `stt;dur=${sttDur.toFixed(1)}`;
+    return reply({ data: { transcript: normalized } }, 200, { "Server-Timing": timing });
   }
-  const parsed = await structuredExtraction.extract(transcript, mode.data);
-  if (!parsed.ok) return providerFailure(parsed, transcript);
+  const parsed = await structuredExtraction.extract(rawTranscript, mode.data);
+  if (!parsed.ok) return providerFailure(parsed, cleanLatin(rawTranscript) ?? undefined);
   const matchingStarted = performance.now();
-  const extraction = mode.data === "CREATE_ORDER" ? {
-    ...parsed.data,
-    items: parsed.data.items.map((item) => ({ ...item, mrp: null, selling_price: null, purchase_price: null })),
-  } : parsed.data;
+  const transcript = cleanLatin(parsed.data.normalized_transcript) ?? cleanLatin(rawTranscript);
+  if (!transcript) return failure("AI_UNSUPPORTED_SCRIPT", 422);
+  const sanitizedItems = parsed.data.items.map((item) => ({
+    ...item,
+    product_name: cleanLatin(item.product_name),
+    brand: cleanLatin(item.brand),
+    variant: cleanLatin(item.variant),
+    ...(mode.data === "CREATE_ORDER" && { mrp: null, selling_price: null, purchase_price: null }),
+  }));
+  const extraction = { ...parsed.data, normalized_transcript: transcript, items: sanitizedItems };
   const modeMatches = !extraction.spoken_mode || extraction.spoken_mode === mode.data;
   const lookup = async (item: (typeof extraction.items)[number]) => {
     const query = item.product_name?.trim() || item.brand?.trim();

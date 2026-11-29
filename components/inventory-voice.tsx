@@ -80,7 +80,6 @@ function ExistingProduct({ candidate, onSaved }: { candidate: Candidate; onSaved
 
 export function InventoryVoice({ onSaved, onManual }: { onSaved: () => void; onManual?: (registerProduct: boolean) => void }) {
   const [mode, setMode] = useState<Mode>("REGISTER_PRODUCT");
-  const [language, setLanguage] = useState("hinglish");
   const [transcript, setTranscript] = useState("");
   const [conflict, setConflict] = useState(false);
   const [emptyPreview, setEmptyPreview] = useState(false);
@@ -120,7 +119,7 @@ export function InventoryVoice({ onSaved, onManual }: { onSaved: () => void; onM
     const form = new FormData();
     form.set("audio", audio, `recording.${audioExtension(audio.type)}`);
     form.set("mode", mode);
-    form.set("language", language);
+    form.set("language", "auto");
     const timeout = AbortSignal.timeout(50_000);
     let response: Response;
     try {
@@ -201,17 +200,10 @@ export function InventoryVoice({ onSaved, onManual }: { onSaved: () => void; onM
             {Object.entries(modes).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
           </select>
         </label>
-        <label className="grid gap-1 text-sm">Language
-          <select className={fieldStyle} value={language} disabled={pending} onChange={(event) => {
-            clear();
-            setLanguage(event.target.value);
-          }}>
-            <option value="hinglish">Hinglish</option><option value="hi">Hindi</option><option value="en">English</option>
-          </select>
-        </label>
+        <p className="self-end text-sm text-muted-foreground">Speak naturally in Indian English, Hindi, or Hinglish; output converts to Indian English.</p>
       </div>
       {offline && <p className="text-sm text-muted-foreground">Reconnect to send a recording, or enter details manually.</p>}
-      <VoiceRecorder key={`${mode}:${language}`} onAudio={preview} onReset={clear} disabled={pending || offline} />
+      <VoiceRecorder key={mode} onAudio={preview} onReset={clear} disabled={pending || offline} />
       {voiceError && onManual && (
         <button type="button" className={buttonStyle} onClick={() => onManual(mode === "REGISTER_PRODUCT")}>
           {mode === "REGISTER_PRODUCT" ? "Add product manually" : "Find product in catalogue"}

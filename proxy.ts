@@ -22,8 +22,10 @@ export async function proxy(request: NextRequest) {
     return response;
   }
 
+  const isApiRoute = request.nextUrl.pathname.startsWith("/api/");
+  const isLoginSubmit = request.nextUrl.pathname === "/login" && request.method === "POST";
   const hasAuthCookie = request.cookies.getAll().some((cookie) => cookie.name.startsWith("sb-"));
-  if (!hasAuthCookie) {
+  if (isApiRoute || isLoginSubmit || !hasAuthCookie) {
     response.headers.set("Cache-Control", "private, no-store");
     applySecurityHeaders();
     return response;

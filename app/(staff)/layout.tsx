@@ -19,14 +19,14 @@ export default async function StaffLayout({ children }: { children: ReactNode })
     <>
       <header className="border-b border-border bg-card print:hidden">
         <div className="mx-auto flex min-h-16 max-w-6xl flex-wrap items-center justify-between gap-4 px-4 sm:px-8">
-          <Link href="/" className="inline-flex min-h-11 items-center text-lg font-semibold text-primary">
+          <Link href="/" prefetch={false} className="inline-flex min-h-11 items-center text-lg font-semibold text-primary">
             SuperApp V2
           </Link>
           <StaffControls role={staff.role} displayName={staff.display_name} storeId={staff.store_id} userId={staff.id} />
         </div>
         <nav aria-label="Staff navigation" className="mx-auto flex max-w-6xl flex-wrap gap-x-4 px-4 sm:px-8">
           {links[staff.role].map(([label, path]) =>
-            <Link key={path} href={path} className="inline-flex min-h-11 items-center text-sm font-medium text-primary hover:underline">{label}</Link>
+            <Link key={path} href={path} prefetch={false} className="inline-flex min-h-11 items-center text-sm font-medium text-primary hover:underline">{label}</Link>
           )}
         </nav>
       </header>

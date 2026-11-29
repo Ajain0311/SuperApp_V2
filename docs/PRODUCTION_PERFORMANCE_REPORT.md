@@ -2,42 +2,44 @@
 
 ## Incident status
 
-**Release blocking: the configured public Vercel alias returned no live application for both public probes.** This report distinguishes timestamped session observations from unavailable production metrics. No hosting, database, provider, or deployment configuration was changed.
+**Updated 2026-11-29:** `https://martproductfortest.vercel.app/` serves the live application (single active Vercel project `martproductfortest`, hosted Supabase `gtecmwdczbktpzmtyezr` in `ap-northeast-1` Tokyo, 9/9 migrations applied). The old `martappv2.vercel.app` URL returns `404 DEPLOYMENT_NOT_FOUND` and must not be used. Authenticated live UAT passed for Admin (`owner`), Helper (`helper1`–`3`), and Biller (`billing`), and Groq voice (`whisper-large-v3-turbo` / `openai/gpt-oss-20b`) is active on Vercel. The critical remaining platform bottleneck observed in live headers is Vercel Serverless Function execution in `iad1` (`bom1::iad1`) rather than Tokyo `hnd1` (`martproductfortest` Dashboard -> Project Settings -> Functions).
 
 ## Verified deployment identity
 
 | Item | Evidence | Result |
 | --- | --- | --- |
-| Repository | GitHub API | `Ajain0311/SuperApp_V2`, default branch `main` |
-| Current repository commit | Git | `c3a94ca3611bc2f6a56e66efc562d0ef273285e8` |
-| Repository homepage | GitHub API | `https://martappv2.vercel.app` |
-| Public alias probe | Unauthenticated requests to `/` and `/login` | HTTP 404, `X-Vercel-Error: DEPLOYMENT_NOT_FOUND` for both |
-| Vercel status for current commit | GitHub commit status | Success, Vercel dashboard deployment link recorded for `c3a94ca` |
-| Scoped Vercel aliases | HTTP probes | Exist but redirect to team Vercel SSO; not benchmarkable without team authentication |
-| GitHub Actions build | Run `46260022153` | Passed for `c3a94ca` |
+| Repository | GitHub API / Git | `Ajain0311/SuperApp_V2`, default branch `main` |
+| Canonical live URL | Authenticated & HTTP probes to `https://martproductfortest.vercel.app/` | `HTTP 200 OK`; `X-Vercel-Id: bom1::iad1::...` |
+| Legacy URL | HTTP probe to `https://martappv2.vercel.app/` | `404 DEPLOYMENT_NOT_FOUND` |
+| Hosted Supabase migration ledger | Direct pooler query on `gtecmwdczbktpzmtyezr` | `9/9` applied (`20261128000100` through `20261129000900`) |
+| GitHub Actions CI | Latest `main` workflow runs | Passed for `8cbd5b1` (`verify` workflow) |
 
-The public alias is served from a Vercel edge identified as `bom1` (Mumbai) only for the 404 response. This does **not** identify the application function region. The successful Vercel status does not prove that the dead public alias points to that deployment.
+Historical note: an earlier probe against `c3a94ca` checked the legacy `martappv2` URL (which returned 404). Production testing now exclusively targets `https://martproductfortest.vercel.app/`.
 
-## Ranked root causes
+## Ranked root causes (Updated with Live Traces)
 
-1. **Deployment alias mismatch or removed deployment — critical.** The advertised production URL cannot serve the retail app, so claims that this alias is slow cannot be reproduced. Establish an active, authorized alias before application tuning or deployment.
-2. **Potential India-to-Tokyo service latency — high, unconfirmed for the application.** The authorized Supabase project is `ap-northeast-1` (Tokyo). Mumbai-to-Supabase Auth health measured 2,272 ms first request and 846 ms median of five warm requests. This is endpoint latency only, not signed-in database or function timing.
-3. **Authorization waterfall — medium, measured structurally but not timed in production.** Proxy performs claims verification for matched non-static routes; API staff sessions then verify claims and query the active profile before business RPCs. Request-scoped `getStaff` memoization in `c3a94ca` removes duplicated layout/page profile reads. Proxy refresh remains intact.
-4. **Voice enrichment fan-out — medium/high for large voice orders, unmeasured live.** A CREATE_ORDER line can issue one matching RPC and two parallel price/stock reads. A hypothetical 100-line payload may create up to 300 database requests in 13 serial batches; any payload cap requires separate validation. No provider credential was used.
-5. **Realtime duplicate startup refresh — medium.** Mount and successful subscription both refresh, providing safety against startup races but generating duplicate reads. Do not coalesce without a signed-in production trace.
+1. **Vercel Function Region (`iad1` Virginia) vs Supabase Tokyo (`ap-northeast-1`) — critical.** Live requests (`/`, `/login`, `/api/operations`, `/api/voice/preview`, `/helper`, `/billing`, `/admin/dashboard`) currently report `X-Vercel-Id: bom1::iad1::...`, adding cross-Pacific RTT per Supabase Auth/PostgREST call and ~230 ms India-to-Virginia edge-to-function latency. Because `vercel.json` `"regions"` previously failed Hobby validation, set **Function Region = Tokyo (`hnd1`)** in **Vercel Dashboard -> `martproductfortest` -> Settings -> Functions** (requires owner Dashboard access).
+2. **Auth & Navigation Waterfall — improved in current stabilization.**
+   - `proxy.ts` previously ran `getClaims()` on `/api/*` and `POST /login`, causing duplicate JWT/JWKS validation across isolated serverless runtimes before `staffSession()` ran `getClaims()` again. Now bypassed for `/api/*` (still setting security headers) and `POST /login`.
+   - `StaffLayout` `<Link>` elements previously lacked `prefetch={false}`, causing post-login bursts of up to 4 concurrent dynamic SSR `/_rsc` requests (`/?_rsc` measured `10,061 ms` TTFB in `PASS 1`). Fixed with `prefetch={false}`.
+   - `app/login/page.tsx` skipped `getStaff()` when no `sb-` cookie exists; `lib/supabase/server.ts` uses React `cache()`; `app/(staff)/billing/page.tsx` parallelizes `stores` lookup with `getStaff()`.
+3. **Cold start overhead on Vercel Hobby — operational constraint.** First-hit serverless/Supabase cold starts still add multi-second latency when functions recycle; pre-warming or regional co-location (`hnd1`) mitigates this without paid services.
+4. **Realtime duplicate startup refresh — preserved for race safety.** Mount and `SUBSCRIBED` both trigger scoped refresh (`useOrderUpdates`) to guarantee zero missed events during subscription setup.
 
 ## Timings and targets
 
-No active public production application was accessible, so there are no valid before/after Vercel workflow timings, LCP, INP, CLS, server-to-database timings, invoice-finalization latency, or production browser waterfalls.
+Live `bom1::iad1` baseline timings (`bc23958` / `8cbd5b1`, prior to latency rescue):
+- Helper local search (`"Rice"`): **24 ms**; local cart add: **43 ms**.
+- `DICTATE_FIELD` (`test-speech.wav`): **7,079 ms** total (`stt;dur=567.6 ms` Groq STT).
+- Invoice finalization (`billing-counter`): **3,913 ms**.
+- Login submit -> interactive workspace: **8,295 ms** warm (`BILLER`/`ADMIN`), **21,451–39,694 ms** cold/spike (`HELPER`).
 
-Previously measured local evidence is recorded in `docs/PERFORMANCE_REPORT.md`: production-mode warm navigation 190 ms median / 200 ms sample p95, warm helper search 180 ms median / 227 ms sample p95, and isolated 10k-SKU search p95 67–106 ms. These values must not be represented as deployed Vercel performance.
+Post-stabilization live timings will be recorded immediately after pushing and redeploying.
 
 ## Hosting and database findings
 
-- Vercel project link, CLI credentials, runtime logs, deployment environment values, and team authentication are unavailable locally.
-- The optimal function region cannot be selected from a 404 edge response. Benchmark an authorized deployment in Mumbai and Tokyo alternatives against Tokyo Supabase before changing region; no paid plan or upgrade is authorized.
-- The Supabase CLI listed the authorized project as `ACTIVE_HEALTHY` in `ap-northeast-1`; this is a project-status observation, not a signed-in query or RLS health test. Hosted `EXPLAIN ANALYZE` is deferred by missing operator database access and the production backup policy gate.
-- Isolated 10k-SKU PGlite results remained within search targets, but fuzzy shared-prefix matching becomes low-selectivity. Do not add unverified production indexes.
+- Vercel project configuration (`martproductfortest` Dashboard settings) is not accessible via local CLI (`.vercel/` and Vercel CLI tokens are absent locally). Setting Function Region to `hnd1` in Vercel Dashboard remains an owner/admin Dashboard step.
+- Supabase project `gtecmwdczbktpzmtyezr` (`ap-northeast-1`, PostgreSQL 17.12) has all `9/9` migrations applied and external JSON logical backups captured (`C:/Users/adity/SuperApp_V2_Backups/`).
 
 ## Frontend, billing, and voice findings
 

@@ -60,6 +60,7 @@ const errors: Record<string, string> = {
   AI_TIMEOUT: "Voice processing timed out. Try again.",
   AI_INVALID_INPUT: "This recording could not be read. Try a new recording or find the product manually.",
   AI_NO_SPEECH: "No speech was detected. Speak closer to the microphone and record again.",
+  AI_UNSUPPORTED_SCRIPT: "Could not convert speech to Indian English. Speak clearly or enter it manually.",
   AI_UNAVAILABLE: "Voice processing is temporarily unavailable. Try again or find the product manually.",
   AUDIO_TOO_LARGE: "This recording is too large. Try a shorter recording.",
   INVALID_TRANSCRIPT: "Enter a shorter transcript and try again.",
