@@ -1,4 +1,5 @@
 import { matchQuery, mutation } from "@/lib/contracts";
+import { buildCatalogueProductPayload } from "@/lib/catalogue-ops";
 import type { StaffRole } from "@/lib/auth";
 import { databaseFailure, failure, registrationSku, reply, sameOrigin, staffSession } from "@/lib/inventory-api";
 
@@ -7,6 +8,7 @@ const maxJsonBodyBytes = 1024 * 1024;
 const allowedRoles: Record<(typeof mutation)["_output"]["operation"], readonly StaffRole[]> = {
   REGISTER_PRODUCT: ["ADMIN"],
   BULK_REGISTER_PRODUCTS: ["ADMIN"],
+  UPSERT_CATALOGUE_PRODUCT: ["ADMIN"],
   RESTOCK: ["ADMIN"],
   RECONCILE_STOCK: ["ADMIN"],
   UPDATE_PRICE: ["ADMIN"],
@@ -17,6 +19,7 @@ const allowedRoles: Record<(typeof mutation)["_output"]["operation"], readonly S
   TRANSITION_ORDER: ["ADMIN", "HELPER", "BILLER"],
   REVIEW_ORDER: ["ADMIN", "BILLER"],
   FINALIZE_INVOICE: ["ADMIN", "BILLER"],
+  CREATE_DIRECT_BILL: ["ADMIN", "HELPER", "BILLER"],
 };
 
 async function readBoundedJson(request: Request) {
@@ -80,6 +83,12 @@ export async function POST(request: Request) {
     return failure("FORBIDDEN", 403);
   }
 
+  let catalogueProduct: Record<string, unknown> | null = null;
+  if (input.operation === "UPSERT_CATALOGUE_PRODUCT") {
+    catalogueProduct = buildCatalogueProductPayload(input.product);
+    if (!catalogueProduct) return failure("INVALID_INPUT", 400);
+  }
+
   const result = await (async () => {
     switch (input.operation) {
       case "REGISTER_PRODUCT":
@@ -94,6 +103,12 @@ export async function POST(request: Request) {
             product: { ...product, sku_code: product.sku_code ?? registrationSku(staff, input.key, index) },
             openingQuantity,
           })),
+        });
+      case "UPSERT_CATALOGUE_PRODUCT":
+        return supabase.rpc("upsert_catalogue_product", {
+          p_operation_key: input.key,
+          p_product: catalogueProduct,
+          p_product_id: input.productId ?? null,
         });
       case "RESTOCK":
         return supabase.rpc("restock", { p_key: input.key, p_product_id: input.productId, p_quantity: input.quantity });
@@ -115,9 +130,13 @@ export async function POST(request: Request) {
         return supabase.rpc("set_staff_access", { p_profile_id: input.profileId, p_role: input.role, p_active: input.active });
       case "FINALIZE_INVOICE":
         return supabase.rpc("finalize_invoice", { p_operation_key: input.key, p_order_id: input.orderId, p_expected_version: input.expectedVersion, p_price_token: input.priceToken });
+      case "CREATE_DIRECT_BILL":
+        // Stock-free path: RPC must not require inventory qty or call change_stock.
+        return supabase.rpc("create_direct_bill", { p_operation_key: input.key, p_items: input.items });
     }
   })();
 
+  if (!result) return failure("DATABASE_ERROR", 500);
   if (!result.error) return reply({ data: result.data });
   if (input.operation === "FINALIZE_INVOICE" || input.operation === "SAVE_ORDER" || input.operation === "TRANSITION_ORDER" || input.operation === "REVIEW_ORDER") {
     const conflict = {
@@ -128,6 +147,15 @@ export async function POST(request: Request) {
       "insufficient stock": "INSUFFICIENT_STOCK",
     }[result.error.message.toLowerCase()];
     if (conflict) return failure(conflict, 409);
+  }
+  if (input.operation === "CREATE_DIRECT_BILL") {
+    const conflict = {
+      "product_not_found": "NOT_FOUND",
+      "product_inactive": "INVALID_INPUT",
+      "invalid_quantity": "INVALID_INPUT",
+    }[result.error.message.toLowerCase()];
+    if (conflict === "NOT_FOUND") return failure(conflict, 404);
+    if (conflict) return failure(conflict, 400);
   }
   return databaseFailure(result.error.code);
 }

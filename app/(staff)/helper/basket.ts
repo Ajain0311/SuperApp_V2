@@ -1,3 +1,4 @@
+import { isCountableUnit } from "@/components/catalogue/units";
 import type { VoiceOrderChange, VoiceOrderProduct } from "./voice-preview";
 
 export type BasketItem = {
@@ -6,7 +7,7 @@ export type BasketItem = {
 };
 
 export function validQuantity(value: string, unit: VoiceOrderProduct["selling_unit"]) {
-  const format = unit === "pc" ? /^\d{1,12}$/ : /^\d{1,12}(?:\.\d{1,3})?$/;
+  const format = isCountableUnit(unit) ? /^\d{1,12}$/ : /^\d{1,12}(?:\.\d{1,3})?$/;
   return format.test(value) && /[1-9]/.test(value);
 }
 
@@ -22,7 +23,7 @@ function decimal(value: bigint, places: number) {
 
 export function stepQuantity(value: string, unit: VoiceOrderProduct["selling_unit"], direction: 1 | -1) {
   const current = validQuantity(value, unit) ? scaled(value, 3) : BigInt(0);
-  const step = BigInt(unit === "pc" ? 1000 : 100);
+  const step = BigInt(isCountableUnit(unit) ? 1000 : 100);
   const next = current + BigInt(direction) * step;
   if (next <= BigInt(0)) return null;
   const formatted = decimal(next, 3).replace(/\.?0+$/, "");
@@ -42,12 +43,13 @@ export function estimatedTotal(items: BasketItem[], pricesIncludeTax = true) {
   return decimal(cents, 2);
 }
 
+/** Same product added again combines into one line by summing quantity. */
 export function applyBasketChanges(items: BasketItem[], changes: VoiceOrderChange[]) {
   const basket = new Map(items.map((item) => [item.product.product_id, item]));
   for (const { action, product, quantity } of changes) {
     const previous = basket.get(product.product_id);
     if (action !== "ADD" && !previous) {
-      return { error: `${product.name} is not in this draft.` };
+      return { error: `${product.name} is not on this bill.` };
     }
     if (action === "REMOVE") {
       basket.delete(product.product_id);
@@ -69,6 +71,6 @@ export function applyBasketChanges(items: BasketItem[], changes: VoiceOrderChang
     }
     basket.set(product.product_id, { product, quantity: nextQuantity });
   }
-  if (basket.size > 100) return { error: "An order can contain up to 100 product lines." };
+  if (basket.size > 100) return { error: "A bill can contain up to 100 product lines." };
   return { items: [...basket.values()] };
 }

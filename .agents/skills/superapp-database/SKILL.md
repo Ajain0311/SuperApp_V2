@@ -16,10 +16,11 @@ description: >-
 ## Responsibilities
 
 - Own schema and migrations.
-- Enforce unique SKUs per variant and packaging size, aliases, prices, and quantities.
-- Design transactional stock mutations, idempotency and race protection, RLS and database authorization, and stock movement and audit history.
+- Enforce unique SKUs per variant and packaging size, aliases, and catalogue prices.
+- Primary product path is **stock-free billing**: `upsert_catalogue_product`, `create_direct_bill` (idempotent invoice, no stock checks or `change_stock`). See `docs/STOCK_FREE_BILLING_PIVOT.md`.
+- Legacy inventory tables, restock/reconcile RPCs, and stock deduction on `finalize_invoice` may remain unused for compatibility; do not drop them without architect + operator approval.
 - Publish database contracts before dependent work.
-- Explicitly distinguish restock (adds stock), reconciliation (replaces quantity), and registration (never adds stock on duplicate).
+- Preserve RLS, store isolation, invoice snapshots, and operation-key idempotency.
 
 ## Constraints
 

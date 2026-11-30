@@ -13,7 +13,10 @@ export const metadata: Metadata = { title: "Invoice" };
 export default async function InvoicePage({ params }: { params: Promise<{ id: string }> }) {
   const staff = await getStaff();
   if (!staff) redirect("/login");
-  if (staff.role === "HELPER") redirect(roleHome(staff.role));
+  // HELPER may view invoices from CREATE_DIRECT_BILL; BILLER/ADMIN also use this route.
+  if (staff.role !== "HELPER" && staff.role !== "BILLER" && staff.role !== "ADMIN") {
+    redirect(roleHome(staff.role));
+  }
   const { id } = await params;
   if (!z.uuid().safeParse(id).success) notFound();
   const supabase = await createSupabaseServerClient();
@@ -29,10 +32,14 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
   const invoice = invoiceResult.data;
   if (!invoice) notFound();
 
+  const showTax = Number(invoice.tax_total) > 0;
+  const billNumber = invoice.id.slice(0, 8).toUpperCase();
+
   return (
     <div className="mx-auto max-w-3xl">
       <nav className="mb-6 flex flex-wrap items-center gap-3 print:hidden">
-        <Link className="rounded-lg bg-primary px-4 py-3 font-semibold text-primary-foreground" href="/billing">Done · Next order</Link>
+        <Link className="rounded-lg bg-primary px-4 py-3 font-semibold text-primary-foreground" href="/helper">New Bill</Link>
+        <Link className="rounded-lg border border-border px-4 py-3 font-semibold" href="/billing">Billing queue</Link>
         <PrintInvoice defaultFormat={invoice.default_print_format === "standard" ? "standard" : "thermal"} />
       </nav>
       <article id="print-invoice" className="space-y-5 rounded-xl border border-border bg-card p-5 sm:p-8">
@@ -42,16 +49,20 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
           {invoice.store_contact && <p className="whitespace-pre-line">{invoice.store_contact}</p>}
           {invoice.store_gstin && <p>GSTIN {invoice.store_gstin}</p>}
           {invoice.invoice_header && <p className="mt-2 whitespace-pre-line">{invoice.invoice_header}</p>}
-          <h2 className="mt-3 text-lg font-semibold">Invoice</h2>
-          <p className="break-all">{invoice.id}</p>
+          <h2 className="mt-3 text-lg font-semibold">Bill #{billNumber}</h2>
+          <p className="break-all text-sm text-muted-foreground">{invoice.id}</p>
           <p>{new Intl.DateTimeFormat("en-IN", {
             year: "numeric", month: "short", day: "numeric", hour: "numeric", minute: "2-digit",
             timeZoneName: "short", timeZone: storeTimeZone(invoice.store_timezone),
           }).format(new Date(invoice.created_at))}</p>
-          <p>Biller {invoice.biller_name}</p>
+          {invoice.biller_name && <p>Biller {invoice.biller_name}</p>}
           {invoice.helper_name && <p>Prepared by {invoice.helper_name}</p>}
-          {invoice.customer_name && <p>Customer {invoice.customer_name}</p>}
-          {invoice.customer_mobile && <p>Mobile {invoice.customer_mobile}</p>}
+          {(invoice.customer_name || invoice.customer_mobile) && (
+            <div className="mt-2 space-y-0.5">
+              {invoice.customer_name && <p>Customer {invoice.customer_name}</p>}
+              {invoice.customer_mobile && <p>Mobile {invoice.customer_mobile}</p>}
+            </div>
+          )}
         </header>
         <table className="w-full text-left text-sm">
           <thead><tr className="border-b border-border">
@@ -61,8 +72,10 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
             {linesResult.data.map((item) => <tr className="border-b border-border align-top" key={item.id}>
               <td className="py-2 pr-2">
                 <div>{[item.brand, item.product_name, item.variant].filter(Boolean).join(" · ")}</div>
-                <div className="break-all">{item.sku_code} · {item.package_size} {item.package_unit}</div>
-                {item.gst_rate !== null && <div>GST {item.gst_rate}% · {formatInr(item.line_tax)} {item.gst_code}</div>}
+                <div className="break-all text-xs text-muted-foreground">{item.sku_code} · {item.package_size} {item.package_unit}</div>
+                {showTax && item.gst_rate !== null && Number(item.gst_rate) > 0 && (
+                  <div className="text-xs">GST {item.gst_rate}% · {formatInr(item.line_tax)}{item.gst_code ? ` ${item.gst_code}` : ""}</div>
+                )}
               </td>
               <td className="py-2">{item.quantity} {item.selling_unit}</td>
               <td className="py-2 text-right">{formatInr(item.unit_price)}</td>
@@ -72,10 +85,10 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
         </table>
         <dl className="ml-auto max-w-xs space-y-1">
           <div className="flex justify-between gap-3"><dt>Subtotal</dt><dd>{formatInr(invoice.subtotal)}</dd></div>
-          <div className="flex justify-between gap-3"><dt>Configured tax</dt><dd>{formatInr(invoice.tax_total)}</dd></div>
-          <div className="flex justify-between gap-3 font-semibold"><dt>Grand total ({invoice.currency})</dt><dd>{formatInr(invoice.total)}</dd></div>
+          {showTax && <div className="flex justify-between gap-3"><dt>Tax</dt><dd>{formatInr(invoice.tax_total)}</dd></div>}
+          <div className="flex justify-between gap-3 font-semibold"><dt>Total ({invoice.currency})</dt><dd>{formatInr(invoice.total)}</dd></div>
         </dl>
-        <p className="text-sm">Unit prices {invoice.prices_include_tax ? "include" : "exclude"} configured taxes.</p>
+        {showTax && <p className="text-sm">Unit prices {invoice.prices_include_tax ? "include" : "exclude"} configured taxes.</p>}
         {invoice.invoice_footer && <footer className="border-t border-border pt-3 text-sm whitespace-pre-line">{invoice.invoice_footer}</footer>}
       </article>
     </div>

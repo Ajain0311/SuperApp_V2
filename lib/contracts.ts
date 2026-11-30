@@ -1,7 +1,7 @@
 import { z } from "zod";
 
-export const packageUnit = z.enum(["g", "kg", "ml", "l", "pc"]);
-export const sellingUnit = z.enum(["pc", "kg", "l"]);
+export const packageUnit = z.enum(["g", "kg", "ml", "l", "pc", "pouch", "packet"]);
+export const sellingUnit = z.enum(["pc", "kg", "l", "pouch", "packet"]);
 
 function decimal(places: number, digits: number) {
   return z.string().regex(new RegExp(`^\\d{1,${digits}}(?:\\.\\d{1,${places}})?$`));
@@ -33,6 +33,24 @@ export const productInput = z.strictObject({
   ...prices,
 });
 
+/** Stock-free catalogue upsert: no openingQuantity; prices/package filled server-side defaults. */
+export const catalogueProductInput = z.strictObject({
+  name: text,
+  brand: z.string().trim().max(200).optional(),
+  category: text,
+  subcategory: z.string().trim().max(200).optional(),
+  variant: z.string().trim().max(200).optional(),
+  selling_price: money,
+  selling_unit: sellingUnit,
+  package_size: packageSize.optional(),
+  package_unit: packageUnit.optional(),
+  aliases: z.array(z.strictObject({
+    alias: text,
+    language: z.enum(["hi", "en", "hinglish", "local"]),
+  })).max(50).optional(),
+  active: z.boolean().optional(),
+});
+
 const registration = { product: productInput, openingQuantity: quantity };
 const productIdentity = productInput.pick({ name: true, brand: true, category: true, variant: true, barcode: true })
   .partial().refine((value) => Object.keys(value).length > 0);
@@ -40,6 +58,11 @@ const productIdentity = productInput.pick({ name: true, brand: true, category: t
 export const mutation = z.discriminatedUnion("operation", [
   z.strictObject({ operation: z.literal("REGISTER_PRODUCT"), ...key, ...registration }),
   z.strictObject({ operation: z.literal("BULK_REGISTER_PRODUCTS"), ...key, items: z.array(z.strictObject(registration)).min(1).max(100) }),
+  z.strictObject({
+    operation: z.literal("UPSERT_CATALOGUE_PRODUCT"), ...key,
+    product: catalogueProductInput,
+    productId: z.uuid().optional(),
+  }),
   z.strictObject({ operation: z.literal("RESTOCK"), ...key, productId: z.uuid(), quantity: positiveQuantity }),
   z.strictObject({ operation: z.literal("RECONCILE_STOCK"), ...key, productId: z.uuid(), quantity }),
   z.strictObject({ operation: z.literal("UPDATE_PRICE"), ...key, productId: z.uuid(), prices: priceUpdate }),
@@ -65,6 +88,10 @@ export const mutation = z.discriminatedUnion("operation", [
   z.strictObject({
     operation: z.literal("FINALIZE_INVOICE"), ...key, orderId: z.uuid(), expectedVersion: z.int().min(1).max(2147483647),
     priceToken: z.string().min(1).max(256),
+  }),
+  z.strictObject({
+    operation: z.literal("CREATE_DIRECT_BILL"), ...key,
+    items: z.array(z.strictObject({ product_id: z.uuid(), quantity: positiveQuantity })).min(1).max(100),
   }),
 ]);
 

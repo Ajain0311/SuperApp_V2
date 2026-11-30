@@ -2,12 +2,12 @@
 
 | Role | Owned surface | Dependencies |
 | --- | --- | --- |
-| Architect | Shared architecture, contracts and project memory | Reviews database and implementation contracts |
-| Database | Core migration and database documentation | Defines tenant, profile, SKU and ledger contracts first |
-| Billing | Billing migration and order/invoice lifecycle | Uses core stock and idempotency functions |
-| Backend | Supabase session, role checks, operation route and request validation | Uses profile and RPC contracts |
-| Frontend | App shell, staff routes, components and PWA assets | Uses staff guard and role routes |
-| Voice AI | Extraction and product matching contract | Uses normalization and authorization contracts |
-| QA/DevOps | Local verification and deployment readiness | Validates app, migrations and transaction invariants |
+| Architect | Shared architecture, contracts, `docs/STOCK_FREE_BILLING_PIVOT.md`, `PROJECT_MEMORY.md` | Reviews database and implementation contracts |
+| Database | Migrations, catalogue/bill RPCs, `docs/DATABASE_SCHEMA.md` | Additive stock-free billing schema first |
+| Billing | Direct bill client, pricing helpers, invoice UI | Uses `CREATE_DIRECT_BILL` and catalogue prices |
+| Backend | Operations Zod + route, catalogue/bill API wiring | Uses profile and RPC contracts |
+| Frontend | `/helper` voice bill UI, admin catalogue form | Uses staff guard and operations API |
+| Voice AI | Extraction, quantity/identity parse, catalogue match | Uses voice + catalogue contracts |
+| QA/DevOps | Local verification and deployment readiness | Validates app, migrations and bill invariants |
 
-Phase 2 integrates recording, transcription, extraction and confirmation, then wires helper, billing and admin workflows to the validated operations. Hosted authentication, realtime and deployment checks require authorized service configuration.
+**Pivot ownership detail:** see exclusive paths in `docs/STOCK_FREE_BILLING_PIVOT.md`. Permanent objective is stock-free voice billing. Hosted migration apply requires backup + approval.

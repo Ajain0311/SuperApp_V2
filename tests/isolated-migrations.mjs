@@ -9,6 +9,7 @@ const migrationsDirectory = "supabase/migrations";
 const migrations = (await readdir(migrationsDirectory)).filter((name) => name.endsWith(".sql")).sort();
 
 assert.ok(migrations.includes("20261129000900_order_customer.sql"));
+assert.ok(migrations.includes("20261130001000_stock_free_billing.sql"));
 
 const database = await PGlite.create({ extensions: { pg_trgm } });
 
@@ -124,7 +125,71 @@ try {
   assert.equal(invoiceCount.rows[0].count, 1, "a retried invoice request must create one invoice");
   assert.equal(stock.rows[0].quantity, "2.000", "the finalized sale must deduct stock exactly once");
 
-  console.log(`Applied ${migrations.length} migrations and verified isolated invoice idempotency and stock deduction.`);
+  const directIds = {
+    admin: "00000000-0000-4000-8000-000000000011",
+    pouchProduct: "00000000-0000-4000-8000-000000000012",
+    upsertKey: "00000000-0000-4000-8000-000000000013",
+    directBillKey: "00000000-0000-4000-8000-000000000014",
+  };
+
+  await database.exec("reset role");
+  await database.exec(`
+    insert into auth.users(id) values ('${directIds.admin}');
+    insert into public.profiles(id, store_id, display_name, role) values
+      ('${directIds.admin}', '${ids.store}', 'CI Admin', 'ADMIN');
+  `);
+
+  await actAs(directIds.admin);
+  const catalogue = await result(
+    "select public.upsert_catalogue_product($1, $2::jsonb, null) as payload",
+    [
+      directIds.upsertKey,
+      JSON.stringify({
+        name: "Surf Excel",
+        category: "Detergent",
+        subcategory: "Pouch",
+        brand: "Surf",
+        selling_unit: "pouch",
+        package_unit: "pouch",
+        package_size: "1",
+        selling_price: "10",
+      }),
+    ],
+  );
+  assert.equal(catalogue.payload.created, true, "catalogue upsert must create a pouch product");
+  const pouchProductId = catalogue.payload.product.id;
+
+  await actAs(ids.helper);
+  const directBill = await result(
+    "select public.create_direct_bill($1, $2::jsonb) as payload",
+    [directIds.directBillKey, JSON.stringify([{ product_id: pouchProductId, quantity: "2" }])],
+  );
+  assert.equal(directBill.payload.total, "20.00");
+  const directReplay = await result(
+    "select public.create_direct_bill($1, $2::jsonb) as payload",
+    [directIds.directBillKey, JSON.stringify([{ product_id: pouchProductId, quantity: "2" }])],
+  );
+  assert.equal(directReplay.payload.invoice_id, directBill.payload.invoice_id, "direct bill must be idempotent");
+
+  await database.exec("reset role");
+  const directMovements = await database.query(
+    "select count(*)::int as count from public.stock_movements where reference_id = $1",
+    [directBill.payload.invoice_id],
+  );
+  assert.equal(
+    directMovements.rows[0].count,
+    0,
+    "create_direct_bill must create an invoice with zero stock_movements for that invoice reference",
+  );
+  const pouchStock = await database.query(
+    "select quantity::text as quantity from public.inventory where product_id = $1",
+    [pouchProductId],
+  );
+  assert.equal(pouchStock.rows[0].quantity, "0.000", "create_direct_bill must leave catalogue inventory at zero");
+
+  console.log(
+    `Applied ${migrations.length} migrations and verified isolated invoice idempotency, stock deduction, and stock-free direct billing.`,
+  );
 } finally {
   await database.close();
 }

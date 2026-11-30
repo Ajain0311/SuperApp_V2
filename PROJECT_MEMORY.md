@@ -2,21 +2,21 @@
 
 ## Project identity and objectives
 
-Build a single-shop voice-first inventory and billing PWA. The target is a functional MVP within two days of development. The architect owns this file and consolidates specialist handoffs.
+Build a single-shop **stock-free, voice-first retail billing PWA** using a configured product-and-price catalogue. Permanent objective: catalogue configuration + worker voice billing + digital invoice. This is **not** an inventory management system. Binding contract: `docs/STOCK_FREE_BILLING_PIVOT.md`. The architect owns this file and consolidates specialist handoffs.
 
 ## User-approved requirements
 
-- Three mobile helpers, one desktop billing counter, and an owner/admin interface. Synchronize separate customer orders in real time.
-- Support Hindi, English and Hinglish voice commands for single and bulk product registration, restocking, reconciliation, pricing and customer order creation. Allow variant disambiguation, manual correction and confirmation.
-- Give each product variant and packaging size a unique SKU. Repeated registration must never add stock. Restocking explicitly adds stock. Reconciliation explicitly replaces quantity.
-- Use database-controlled prices, printable invoices, role-based access and an auditable stock movement history.
-- Finalized sales deduct stock exactly once. Retries and concurrent operations must never duplicate stock movements or invoices. AI output passes through server validation and authorization before mutations.
+- Owner configures products once: category, optional subcategory, name, optional brand, variant, selling price, selling unit (`kg`/`l`/`pc`/`pouch`/`packet`), optional voice aliases, active flag. No stock quantity, opening stock, min stock, restock, reconcile, or stock movement UX on the active path.
+- Three mobile workers bill independently on their phones. Primary CTA is **Bill** → immutable digital invoice → **New Bill**. No customer name/mobile/notes required.
+- Hindi, English and Hinglish voice add-to-bill with Roman-script Indian English output. Spoken prices (`70 wala`) are identity hints; catalogue price is sole authority. Ambiguous matches require explicit choice. Never invent products or prices.
+- Server-authoritative catalogue prices, exact decimal INR math, idempotent `CREATE_DIRECT_BILL` (retries must not duplicate invoices). AI output passes through server validation before mutations.
+- Legacy inventory tables / queue `FINALIZE_INVOICE` stock deduction may remain unused for compatibility; do not drop production data.
 
 ## Current development phase
 
-Post-Phase 7 live validation & hardening on `main` (single permanent Vercel project `martproductfortest`, single hosted Supabase project `gtecmwdczbktpzmtyezr` in `ap-northeast-1` Tokyo). Includes username login (`{username}@superapp.local`), optional customer details (`20261129000900_order_customer.sql`), per-field voice dictation (`FieldMic` / `DICTATE_FIELD`), and helper local-catalogue search.
+**Stock-free voice billing pivot** on `main` (starting commit `dc610f8`). Single permanent Vercel project `martproductfortest`, single hosted Supabase project `gtecmwdczbktpzmtyezr` (`ap-northeast-1`). Migration `20261130001000_stock_free_billing.sql` is written and verified in isolated PGlite only — **hosted apply blocked** until operator verifies recoverable backup and supplies `DATABASE_URL` (explicit user choice: local-only until then). `.env.local` absent in this workspace.
 
-Canonical production application URL: `https://martproductfortest.vercel.app/`. Do not test `martappv2.vercel.app`. Current checkout is `bc23958f7f7621216eb630a6aebaf32065e4fe08` on `main`. The GitHub Vercel status is green, but its dashboard link uses Vercel project slug `martappv2`; custom-domain binding and Production environment values cannot be inspected without authenticated Vercel project access. Public `/` probes reached the canonical URL (four HTTP 200 responses and one timeout); authenticated flows were not tested in this pass.
+Canonical production application URL: `https://martproductfortest.vercel.app/`. Do not test `martappv2.vercel.app`.
 
 ## Technology stack
 
@@ -82,7 +82,9 @@ The previous workspace used an ignored local file for Supabase configuration and
 
 ## API endpoints and shared contracts
 
-Staff requests use `POST /api/operations` for matching, inventory mutations, `SAVE_ORDER`, `TRANSITION_ORDER`, `REVIEW_ORDER`, `FINALIZE_INVOICE`, and `SET_STAFF_ACCESS`. `GET /api/admin/inventory` serves catalogue and stock history. `POST /api/voice/preview` handles authenticated multipart recording and returns an editable preview, including add, remove, or quantity replacement for orders. See `docs/API_CONTRACT.md` and `docs/BILLING_INTEGRATION.md`.
+**Primary (stock-free):** `UPSERT_CATALOGUE_PRODUCT`, `CREATE_DIRECT_BILL` via `POST /api/operations`. Binding contract: `docs/STOCK_FREE_BILLING_PIVOT.md`.
+
+Staff requests also support legacy matching, inventory mutations, `SAVE_ORDER`, `TRANSITION_ORDER`, `REVIEW_ORDER`, `FINALIZE_INVOICE`, and `SET_STAFF_ACCESS`. `GET /api/admin/inventory` serves catalogue listing (stock history soft-fails). `POST /api/voice/preview` returns editable bill previews. See `docs/API_CONTRACT.md` and `docs/BILLING_INTEGRATION.md`.
 
 ## AI models and voice processing configuration
 
@@ -100,9 +102,11 @@ Single permanent Vercel project: `martproductfortest` (`https://martproductforte
 
 - Keep one project root and the existing Git repository to avoid duplicate workspace structure.
 - Establish shared contracts and database invariants before parallel development to prevent incompatible implementations.
-- Keep all inventory mutations on authorized transactional server paths to protect stock and billing integrity.
+- **Stock-free pivot:** primary bill path is `create_direct_bill` (catalogue prices, idempotent operation key, no inventory lock / no `change_stock`). Leave legacy `inventory` / `stock_movements` / queue finalization unused rather than dropping production tables.
+- Prefer direct worker **Bill → digital invoice** over the central billing queue for the requested general-store UX; three helpers remain independent.
+- Spoken price phrases are product identity, never client price overrides.
 - Use one writer for project memory to avoid concurrent edits.
-- Treat catalog selling prices as GST-inclusive for the Phase 1 invoice calculation. Snapshot unit price and GST at finalization. Confirm invoice and tax conventions before production use.
+- Treat catalog selling prices as GST-inclusive for invoice calculation unless store settings say otherwise. Snapshot unit price and GST at finalization.
 
 ## Completed tasks
 
@@ -120,7 +124,10 @@ None.
 
 ## Pending tasks
 
-Verify the Phase 3 and Phase 4 migrations and workflows on the authorized development environment. CSV import remains deferred.
+- Apply `20261130001000_stock_free_billing.sql` to hosted Supabase after verified backup + `DATABASE_URL` + explicit approval (code can ship before hosted SQL apply; new RPCs will 503/fail until migration is applied).
+- Restore `.env.local` and run authenticated browser UAT (catalogue → voice bill → digital invoice) on Android where possible.
+- Confirm Vercel production deploy of the pivot commit on `martproductfortest` after push.
+- CSV import remains deferred. Legacy inventory UI cleanup (dashboard low-stock tiles) can follow.
 
 ## Known bugs and failed approaches
 
@@ -159,6 +166,18 @@ Use only `main`, preserve existing work, avoid unnecessary scaffolding, and favo
 Restore the authorized development configuration and run a three-helper, one-biller hosted smoke test before the Phase 5 pilot deployment.
 
 ## Timestamped session history
+
+### Stock-free voice billing pivot (2026-11-30)
+
+- Architect documented `docs/STOCK_FREE_BILLING_PIVOT.md`, updated AGENTS.md, ARCHITECTURE, API/VOICE/BILLING contracts, TASKS, README, and all seven `.agents/skills/*/SKILL.md` for the permanent stock-free objective.
+- **Actual parallel specialists:** database, backend, voice-ai, frontend, billing (five concurrent); then QA.
+- Database: additive `20261130001000_stock_free_billing.sql` (`subcategory`, pouch/packet units, `upsert_catalogue_product`, `create_direct_bill`, `admin_catalogue_filtered`). PGlite PASS; hosted NOT applied.
+- Backend: Zod + operations wiring with `p_operation_key` (architect fixed initial `p_key` mismatch).
+- Voice: `lib/voice-quantity.ts`, catalogue price-identity matching, non-blocking stock assess.
+- Frontend: admin `components/catalogue/**`, helper Bill UX without customer/stock gates.
+- Billing: `lib/bill-pricing.ts`, `createDirectBill`, invoice New Bill / HELPER invoice view.
+- QA: isolated migrations, bill-pricing, voice tests, typecheck, lint, build, audit PASS; browser UAT NOT RUN (no `.env.local`).
+- User authorized commit + push to `main` after local verification (2026-11-30).
 
 ### Phase 4 pilot integration
 

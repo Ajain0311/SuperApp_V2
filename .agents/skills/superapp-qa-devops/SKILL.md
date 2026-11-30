@@ -14,10 +14,10 @@ description: >-
 
 ## Responsibilities
 
-- Validate modules, concurrent billing and stock changes, incorrect or ambiguous speech, duplicate voice submissions, and retries.
+- Validate stock-free voice billing: catalogue config, voice quantity/identity matching, direct bill idempotency, concurrent workers, no stock UI/prerequisites/movements on the new path (`docs/STOCK_FREE_BILLING_PIVOT.md`).
 - Audit credential handling and environment configuration without exposing secret values.
 - Own build verification, isolated migration tests, performance measurement, and authorized Vercel deployment readiness.
-- Report only tests actually executed with their observed results.
+- Report only tests actually executed with their observed results. Do not apply hosted migrations without backup evidence and user approval.
 
 ## Constraints
 

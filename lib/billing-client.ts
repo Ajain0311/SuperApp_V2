@@ -9,7 +9,8 @@ export type OrderResult = { order_id: string; status: OrderStatus; version: numb
 
 const messages: Record<string, string> = {
   PRICE_CHANGED: "Catalogue prices changed. Review the current prices before billing.",
-  INSUFFICIENT_STOCK: "There is insufficient stock. Refresh the order and adjust its quantities.",
+  // Legacy queue finalization only; primary CREATE_DIRECT_BILL path does not deduct stock.
+  INSUFFICIENT_STOCK: "This legacy queue order could not be finalized. Prefer New Bill on the helper screen.",
   ORDER_ALREADY_CLAIMED: "Another biller has claimed this order.",
   ORDER_CLAIM_REQUIRED: "Claim this order before editing or billing.",
   INVALID_ORDER_STATE: "This action is no longer available for the order's current status.",
@@ -27,6 +28,15 @@ export class BillingError extends Error {
       : "The operation could not be completed."));
   }
 }
+
+export type DirectBillLine = { product_id: string; quantity: string };
+export type DirectBillResult = {
+  invoice_id: string;
+  order_id: string;
+  subtotal: string;
+  tax_total: string;
+  total: string;
+};
 
 export async function orderRequest<T>(payload: object): Promise<T> {
   try {
@@ -48,6 +58,18 @@ export async function orderRequest<T>(payload: object): Promise<T> {
     if (error instanceof BillingError) throw error;
     throw new BillingError("NETWORK_ERROR", true);
   }
+}
+
+/**
+ * Primary stock-free bill path: create an immutable invoice from catalogue lines.
+ * Legacy SAVE_ORDER / REVIEW_ORDER / FINALIZE_INVOICE helpers remain for the queue path.
+ */
+export function createDirectBill(key: string, items: DirectBillLine[]) {
+  return orderRequest<DirectBillResult>({
+    operation: "CREATE_DIRECT_BILL",
+    key,
+    items,
+  });
 }
 
 export type UpdateScope = "orders" | "catalogue" | "all";

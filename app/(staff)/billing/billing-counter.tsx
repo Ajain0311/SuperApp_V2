@@ -96,7 +96,6 @@ export function BillingCounter({ storeId, userId, isAdmin, timeZone }: { storeId
   else if (!reviewed || !review) finalizeHint = "Load current order details to review the bill.";
   else if (editing) finalizeHint = "Save your item changes before finalizing.";
   else if (!review.items.length) finalizeHint = "Add at least one item.";
-  else if (review.items.some((item) => !item.available)) finalizeHint = "Adjust the items with stock warnings.";
   else if (!confirmed) finalizeHint = "Confirm the current prices and total.";
   const readyToFinalize = Boolean(ownsClaim && !finalizeHint);
   const dateFormat = useMemo(
@@ -405,7 +404,6 @@ export function BillingCounter({ storeId, userId, isAdmin, timeZone }: { storeId
                       <td className="px-2 py-2">
                         <div className="break-words font-medium">{[item.brand, item.product_name, item.variant].filter(Boolean).join(" · ")}</div>
                         <div className="break-all text-xs text-muted-foreground">{item.sku_code}</div>
-                        {!item.available && <div className="mt-1 text-xs font-medium text-destructive">Stock unavailable or insufficient ({item.stock_quantity} {item.selling_unit})</div>}
                       </td>
                       <td className="px-2 py-2">{item.quantity} {item.selling_unit}</td>
                       <td className="px-2 py-2 text-right">
@@ -451,10 +449,11 @@ export function BillingCounter({ storeId, userId, isAdmin, timeZone }: { storeId
           </p> : <>
             <dl className="space-y-2 text-sm">
               <div className="flex justify-between gap-2"><dt>Subtotal</dt><dd>{formatInr(review.subtotal)}</dd></div>
-              <div className="flex justify-between gap-2"><dt>Tax</dt><dd>{formatInr(review.tax_total)}</dd></div>
+              {Number(review.tax_total) > 0 && <div className="flex justify-between gap-2"><dt>Tax</dt><dd>{formatInr(review.tax_total)}</dd></div>}
               <div className="flex flex-wrap justify-between gap-2 border-t border-border pt-2 text-lg font-semibold"><dt>Total</dt><dd>{formatInr(review.total)}</dd></div>
             </dl>
-            <p className="text-xs text-muted-foreground">Catalogue prices {review.prices_include_tax ? "include" : "exclude"} configured taxes.</p>
+            {Number(review.tax_total) > 0 && <p className="text-xs text-muted-foreground">Catalogue prices {review.prices_include_tax ? "include" : "exclude"} configured taxes.</p>}
+            <p className="text-xs text-muted-foreground">Primary billing is New Bill on the helper screen. This queue remains for legacy submitted orders.</p>
           </>}
           {order && (order.status === "SUBMITTED" || order.status === "PROCESSING") && <div className="space-y-2">
             {ownsClaim && reviewed && !editing && <label className="flex min-h-11 items-center gap-2 text-sm">

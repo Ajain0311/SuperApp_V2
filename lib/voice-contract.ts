@@ -1,6 +1,11 @@
 import { z } from "zod";
 import { packageUnit } from "./contracts";
 
+/**
+ * Voice modes.
+ * Active billing path: CREATE_ORDER (catalogue match / bill add) and DICTATE_FIELD (STT-only).
+ * RESTOCK / RECONCILE_STOCK are legacy — kept for backward parse compatibility only; do not offer in UI.
+ */
 export const voiceMode = z.enum([
   "REGISTER_PRODUCT",
   "RESTOCK",
@@ -24,6 +29,7 @@ const voiceItem = z.strictObject({
   quantity,
   quantity_unit: packageUnit.nullable(),
   mrp: price,
+  /** For CREATE_ORDER: spoken price-identity hint (e.g. "70" from "70 wala"), never a price override. */
   selling_price: price,
   purchase_price: price,
 });

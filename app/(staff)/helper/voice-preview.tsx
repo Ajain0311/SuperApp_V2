@@ -1,17 +1,20 @@
+"use client";
+
 import { useMemo, useState } from "react";
 import { VoiceRecorder } from "@/components/voice-recorder";
 import { audioExtension, productLabel, readVoiceResponse, type Candidate, type VoicePreview } from "@/components/inventory-model";
 import { Card } from "@/components/ui/card";
 import { formatInr } from "@/lib/billing-money";
-import { assessStock, liveInventorySuggestions, type CatalogueEntry } from "@/lib/helper-search";
+import { liveInventorySuggestions, type CatalogueEntry } from "@/lib/helper-search";
 import { normalizeVoiceOrderQuantity } from "@/lib/voice-order-quantity";
+import { isCountableUnit } from "@/components/catalogue/units";
 import type { voiceOrderAction } from "@/lib/voice-contract";
 
 type OrderAction = (typeof voiceOrderAction)["options"][number];
 type Numeric = string | number;
 
 export type VoiceOrderProduct = Candidate & {
-  selling_unit: "pc" | "kg" | "l";
+  selling_unit: "pc" | "kg" | "l" | "pouch" | "packet";
   selling_price: Numeric;
   gst_rate?: Numeric;
   quantity_on_hand: Numeric | null;
@@ -35,14 +38,19 @@ type Correction = {
 };
 
 const inputClass = "min-h-11 rounded-md border bg-background px-2 py-1";
+const primary = "min-h-12 w-full rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground disabled:opacity-50 sm:w-auto";
 
-function stockLabel(product: VoiceOrderProduct) {
-  if (product.quantity_on_hand === null) return "Stock unavailable";
-  if (Number(product.quantity_on_hand) <= 0) return "Out of stock";
-  return `${product.quantity_on_hand} ${product.selling_unit} available`;
+function quantityForUnit(raw: string, spokenUnit: string | null, sellingUnit: VoiceOrderProduct["selling_unit"]) {
+  const normalized = normalizeVoiceOrderQuantity(raw, spokenUnit, sellingUnit === "pouch" || sellingUnit === "packet" ? "pc" : sellingUnit);
+  if (normalized) return normalized;
+  if (isCountableUnit(sellingUnit) && /^\d{1,12}$/.test(raw) && /[1-9]/.test(raw)) return raw;
+  if (!isCountableUnit(sellingUnit) && /^\d{1,12}(?:\.\d{1,3})?$/.test(raw) && /[1-9]/.test(raw) && (!spokenUnit || spokenUnit === sellingUnit)) {
+    return raw;
+  }
+  return "";
 }
 
-export function HelperVoicePreview({ onApply, offline = false, onManual, catalogue = null, catalogueStale = false, basket = [] }: {
+export function HelperVoicePreview({ onApply, offline = false, onManual, catalogue = null, catalogueStale = false }: {
   onApply: (changes: VoiceOrderChange[]) => string | undefined | void;
   offline?: boolean;
   onManual: () => void;
@@ -59,10 +67,6 @@ export function HelperVoicePreview({ onApply, offline = false, onManual, catalog
   const [recognizing, setRecognizing] = useState(false);
   const [recordingId, setRecordingId] = useState(0);
 
-  const basketQuantities = useMemo(
-    () => new Map(basket.map((item) => [item.product.product_id, item.quantity])),
-    [basket],
-  );
   const catalogueById = useMemo(
     () => new Map((catalogue ?? []).map((entry) => [entry.product.product_id, entry.product])),
     [catalogue],
@@ -72,7 +76,10 @@ export function HelperVoicePreview({ onApply, offline = false, onManual, catalog
     [preview, catalogue, liveTranscript],
   );
 
-  const liveProduct = (candidate: VoiceOrderProduct) => catalogueById.get(candidate.product_id) ?? candidate;
+  const liveProduct = (candidate: VoiceOrderProduct) => {
+    const fresh = catalogueById.get(candidate.product_id);
+    return (fresh ?? candidate) as VoiceOrderProduct;
+  };
   const wrongMode = !!preview?.extraction.spoken_mode && preview.extraction.spoken_mode !== "CREATE_ORDER";
   const chosen = corrections.filter((item) => !item.skipped);
   const clarificationNeeded = corrections.some((item, index) => {
@@ -81,11 +88,7 @@ export function HelperVoicePreview({ onApply, offline = false, onManual, catalog
     const product = rawCandidate ? liveProduct(rawCandidate) : undefined;
     if (!product || !item.action) return true;
     if (item.action === "REMOVE") return false;
-    const validQty = normalizeVoiceOrderQuantity(item.quantity.trim(), product.selling_unit, product.selling_unit);
-    if (!validQty) return true;
-    const inBasket = item.action === "ADD" ? (basketQuantities.get(product.product_id) ?? 0) : 0;
-    const check = assessStock(product, validQty, inBasket);
-    return check.outOfStock || check.insufficient;
+    return !quantityForUnit(item.quantity.trim(), null, product.selling_unit);
   });
 
   function clearPreview() {
@@ -108,7 +111,9 @@ export function HelperVoicePreview({ onApply, offline = false, onManual, catalog
       return {
         productId: product?.product_id ?? "",
         action: item.order_action ?? "",
-        quantity: product ? normalizeVoiceOrderQuantity(item.quantity, item.quantity_unit, product.selling_unit) : "",
+        quantity: product
+          ? quantityForUnit(String(item.quantity ?? ""), item.quantity_unit, product.selling_unit)
+          : "",
         skipped: false,
       };
     }));
@@ -176,7 +181,6 @@ export function HelperVoicePreview({ onApply, offline = false, onManual, catalog
           return;
         }
       }
-      // Fallback to existing Groq audio transcription if browser transcript had no extractable items
       await previewAudio(fallbackAudio, signal);
     } catch {
       if (!signal.aborted) await previewAudio(fallbackAudio, signal);
@@ -199,23 +203,15 @@ export function HelperVoicePreview({ onApply, offline = false, onManual, catalog
       const product = rawCandidate ? liveProduct(rawCandidate) : undefined;
       const action = correction.action;
       if (!product || !action) {
-        setError(`Choose the SKU and action for ${preview.extraction.items[index].product_name ?? "the unresolved product"}, or skip this line.`);
+        setError(`Choose the product and action for ${preview.extraction.items[index].product_name ?? "the unresolved product"}, or skip this line.`);
         return;
       }
 
       const quantity = action === "REMOVE" ? null :
-        normalizeVoiceOrderQuantity(correction.quantity.trim(), product.selling_unit, product.selling_unit);
+        quantityForUnit(correction.quantity.trim(), null, product.selling_unit);
       if (quantity === "") {
         setError(`Enter a valid quantity in ${product.selling_unit} for ${product.name}.`);
         return;
-      }
-      if (action !== "REMOVE") {
-        const inBasket = action === "ADD" ? (basketQuantities.get(product.product_id) ?? 0) : 0;
-        const stock = assessStock(product, quantity, inBasket);
-        if (stock.outOfStock || stock.insufficient) {
-          setError(`Requested: ${quantity} ${product.selling_unit}. Available: ${stock.available ?? 0} ${product.selling_unit}. Insufficient stock.`);
-          return;
-        }
       }
       changes.push({ action, product, quantity });
     }
@@ -228,30 +224,34 @@ export function HelperVoicePreview({ onApply, offline = false, onManual, catalog
     }
     clearPreview();
     setRecordingId((id) => id + 1);
-    setNotice("Voice changes applied to this draft.");
+    setNotice("Added to the bill.");
   }
 
   return (
     <Card className="space-y-4 p-4">
       <div className="space-y-1">
-        <h2 className="text-lg font-semibold">Add products by voice</h2>
-        <p className="text-sm text-muted-foreground">Speak in Indian English, Hindi or Hinglish (e.g. “2 packets Amul milk”, “5 kg rice”). Fills automatically in Indian English.</p>
+        <h2 className="text-lg font-semibold">Speak items</h2>
+        <p className="text-sm text-muted-foreground">
+          Indian English, Hindi or Hinglish — e.g. “aadha kilo 70 wale chawal”, “do pouch Surf Excel”.
+        </p>
       </div>
-      {offline && <p className="text-sm text-muted-foreground">Reconnect to send a recording.</p>}
-      <VoiceRecorder
-        key={recordingId}
-        onAudio={previewAudio}
-        onLiveTranscript={setLiveTranscript}
-        onTranscriptReady={previewTranscript}
-        onReset={clearPreview}
-        disabled={offline}
-        quick
-      />
+      {offline && <p className="text-sm text-muted-foreground">Reconnect to use voice billing.</p>}
+      <div className="rounded-2xl border-2 border-primary/30 bg-primary/5 p-3 sm:p-4">
+        <VoiceRecorder
+          key={recordingId}
+          onAudio={previewAudio}
+          onLiveTranscript={setLiveTranscript}
+          onTranscriptReady={previewTranscript}
+          onReset={clearPreview}
+          disabled={offline}
+          quick
+        />
+      </div>
       {liveSuggestions && (
         <div className="space-y-2 rounded-lg border border-border bg-muted/40 p-3" aria-live="polite">
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
             <span>Listening: “{liveSuggestions.cleanedTranscript}”</span>
-            {catalogueStale && <span className="font-semibold text-amber-900">Stock may be stale</span>}
+            {catalogueStale && <span className="font-semibold text-amber-900">Catalogue may be stale</span>}
           </div>
           {liveSuggestions.requestedQuantity && (
             <p className="text-xs font-medium">
@@ -260,37 +260,21 @@ export function HelperVoicePreview({ onApply, offline = false, onManual, catalog
           )}
           {liveSuggestions.matches.length > 0 ? (
             <ul className="divide-y divide-border">
-              {liveSuggestions.matches.map((product) => {
-                const inBasket = basketQuantities.get(product.product_id) ?? 0;
-                const check = assessStock(
-                  product,
-                  liveSuggestions.requestedUnit && liveSuggestions.requestedUnit === product.selling_unit
-                    ? liveSuggestions.requestedQuantity
-                    : null,
-                  inBasket,
-                );
-                return (
-                  <li key={product.product_id} className="py-2 text-sm">
-                    <p className="font-medium">{productLabel(product)}</p>
-                    <p className="text-xs text-muted-foreground">
-                      {product.sku_code} · {formatInr(product.selling_price)} per {product.selling_unit} ·{" "}
-                      <span className={check.outOfStock ? "font-semibold text-destructive" : undefined}>{stockLabel(product)}</span>
-                      {check.insufficient && (
-                        <span className="ml-2 font-semibold text-destructive">
-                          Requested: {liveSuggestions.requestedQuantity} · Available: {check.available} · Insufficient stock
-                        </span>
-                      )}
-                    </p>
-                  </li>
-                );
-              })}
+              {liveSuggestions.matches.map((product) => (
+                <li key={product.product_id} className="py-2 text-sm">
+                  <p className="font-medium">{productLabel(product)}</p>
+                  <p className="text-xs text-muted-foreground">
+                    {product.sku_code} · {formatInr(product.selling_price)} per {product.selling_unit}
+                  </p>
+                </li>
+              ))}
             </ul>
           ) : liveSuggestions.query ? (
-            <p className="text-xs text-muted-foreground">No matching in-store SKU yet for “{liveSuggestions.query}”.</p>
+            <p className="text-xs text-muted-foreground">No matching catalogue product yet for “{liveSuggestions.query}”.</p>
           ) : null}
         </div>
       )}
-      {recognizing && <p className="text-sm text-muted-foreground">Identifying products from your recording.</p>}
+      {recognizing && <p className="text-sm text-muted-foreground">Matching spoken items to the catalogue…</p>}
       {error && <div className="space-y-2">
         <p role="alert" className="text-sm text-destructive">{error}</p>
         <button className="min-h-11 rounded-md border px-3 text-sm font-semibold" type="button" onClick={onManual}>Find products manually</button>
@@ -300,11 +284,11 @@ export function HelperVoicePreview({ onApply, offline = false, onManual, catalog
         <h3 className="text-sm font-semibold">What we heard</h3>
         <p className="mt-1 whitespace-pre-wrap text-sm">{transcript}</p>
       </div>}
-      {wrongMode && <p role="alert" className="text-sm">This sounds like a different task. Record changes for this customer order.</p>}
+      {wrongMode && <p role="alert" className="text-sm">This sounds like a different task. Record items for this bill.</p>}
       {preview?.extraction.items.length === 0 && <p role="status" className="text-sm">No products were recognized. Try another recording or find products manually.</p>}
       {!wrongMode && chosen.length > 0 && (
         <p role="status" className={`rounded-lg p-3 text-sm font-semibold ${clarificationNeeded ? "bg-amber-50 text-amber-950" : "bg-blue-50 text-blue-950"}`}>
-          {clarificationNeeded ? "Check the product choices, stock warnings, actions and quantities below." : "Ready to add to this draft."}
+          {clarificationNeeded ? "Choose the product and quantity below." : "Ready to add to this bill."}
         </p>
       )}
       {!wrongMode && preview?.extraction.items.map((item, index) => {
@@ -313,13 +297,6 @@ export function HelperVoicePreview({ onApply, offline = false, onManual, catalog
         if (!correction) return null;
         const rawCandidate = match?.candidates.find((candidate) => candidate.product_id === correction.productId);
         const product = rawCandidate ? liveProduct(rawCandidate) : undefined;
-        const inBasket = correction.action === "ADD" && product ? (basketQuantities.get(product.product_id) ?? 0) : 0;
-        const normalizedQty = product && correction.action !== "REMOVE"
-          ? normalizeVoiceOrderQuantity(correction.quantity.trim(), product.selling_unit, product.selling_unit)
-          : "";
-        const stockCheck = product && correction.action !== "REMOVE"
-          ? assessStock(product, normalizedQty || correction.quantity.trim(), inBasket)
-          : null;
         return (
           <div key={index} className="space-y-2 rounded-md border p-3">
             <p className="font-medium">{item.product_name ?? "Unresolved product"}</p>
@@ -332,7 +309,7 @@ export function HelperVoicePreview({ onApply, offline = false, onManual, catalog
                 {match?.candidates.length ? (
                   <fieldset className="space-y-1">
                     <legend className="mb-1 text-sm font-medium">
-                      {match.candidates.length > 1 && !correction.productId ? "Multiple matching products found — select the right SKU" : "Product variant"}
+                      {match.candidates.length > 1 && !correction.productId ? "Multiple matches — pick one" : "Product"}
                     </legend>
                     {match.candidates.map((raw) => {
                       const candidate = liveProduct(raw);
@@ -341,11 +318,13 @@ export function HelperVoicePreview({ onApply, offline = false, onManual, catalog
                           <input type="radio" name={`variant-${index}`} checked={candidate.product_id === correction.productId}
                             onChange={() => updateCorrection(index, {
                               productId: candidate.product_id,
-                              quantity: normalizeVoiceOrderQuantity(item.quantity, item.quantity_unit, candidate.selling_unit),
+                              quantity: quantityForUnit(String(item.quantity ?? ""), item.quantity_unit, candidate.selling_unit),
                             })} />
                           <span className="min-w-0">
                             <span className="block font-medium">{productLabel(candidate)}</span>
-                            <span className="block break-words text-muted-foreground">{candidate.sku_code} · {formatInr(candidate.selling_price)} per {candidate.selling_unit} · {stockLabel(candidate)}</span>
+                            <span className="block break-words text-muted-foreground">
+                              {candidate.sku_code} · {formatInr(candidate.selling_price)} per {candidate.selling_unit}
+                            </span>
                           </span>
                         </label>
                       );
@@ -365,28 +344,18 @@ export function HelperVoicePreview({ onApply, offline = false, onManual, catalog
                   {product && !correction.quantity && item.quantity !== null && (
                     <span className="text-xs text-amber-900">Heard: {item.quantity} {item.quantity_unit ?? ""}. Enter quantity in {product.selling_unit}.</span>
                   )}
-                  <input className={inputClass} value={correction.quantity} onChange={(event) => updateCorrection(index, { quantity: event.target.value })} inputMode={product?.selling_unit === "pc" ? "numeric" : "decimal"} />
+                  <input className={inputClass} value={correction.quantity}
+                    onChange={(event) => updateCorrection(index, { quantity: event.target.value })}
+                    inputMode={product && isCountableUnit(product.selling_unit) ? "numeric" : "decimal"} />
                 </label>}
-                {product && stockCheck?.outOfStock && (
-                  <p role="alert" className="text-xs font-semibold text-destructive">
-                    Out of stock (0 {product.selling_unit} available). Choose another product or skip this line.
-                  </p>
-                )}
-                {product && !stockCheck?.outOfStock && stockCheck?.insufficient && (
-                  <p role="alert" className="text-xs font-semibold text-destructive">
-                    Requested: {correction.quantity} {product.selling_unit}
-                    {stockCheck.inBasket > 0 ? ` (+ ${stockCheck.inBasket} in basket)` : ""} · Available: {stockCheck.available} {product.selling_unit} · Insufficient stock.
-                  </p>
-                )}
               </>
             )}
           </div>
         );
       })}
       {!wrongMode && chosen.length > 0 &&
-        <button className="min-h-12 w-full rounded-md bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground disabled:opacity-50 sm:w-auto"
-          type="button" disabled={clarificationNeeded} onClick={applyChanges}>
-          Apply changes to draft
+        <button className={primary} type="button" disabled={clarificationNeeded} onClick={applyChanges}>
+          Add to bill
         </button>}
     </Card>
   );

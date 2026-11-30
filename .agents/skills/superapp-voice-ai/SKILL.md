@@ -14,13 +14,12 @@ description: >-
 
 ## Responsibilities
 
-- Integrate speech recognition and structured extraction of brand, variant, package size, unit, quantity, and intent, including bulk registration.
-- Match products and surface ambiguity.
-- Distinguish registration, restocking, reconciliation, pricing, and customer order commands.
+- Integrate speech recognition and structured extraction of brand, variant, unit, quantity, and bill intents for stock-free voice billing (`docs/STOCK_FREE_BILLING_PIVOT.md`).
+- Match configured catalogue products/aliases; treat spoken prices (`70 wala`) as identity hints; surface ambiguity for user choice.
+- Active modes: bill add (`CREATE_ORDER`) and `DICTATE_FIELD`. Do not expose `RESTOCK` / `RECONCILE_STOCK` in the active UX (legacy only).
 - **Permanent Voice Language Policy:** Accept Indian English, Hindi, Hinglish, and Indian accents automatically without requiring workers to pick a language. All visible transcripts, extractions, and voice-filled fields must output **Indian English in Roman/Latin script with standard Arabic digits (`0-9`) only** — never Urdu, Arabic, Devanagari, or other unsupported scripts. Preserve customer names, surnames, brands, variants, and SKUs.
-- Reuse the single existing structured extraction call to normalize product/order commands into Indian English; use `DICTATE_FIELD` (STT + deterministic normalizer, invoking lightweight script normalization only if non-Latin script is detected) for field dictation, and reject unnormalizable unsupported scripts cleanly rather than corrupting fields.
-- Integrate with the authenticated in-memory store catalogue (`lib/helper-search.ts`) for instant (<100 ms) progressive suggestions during speech without per-word network/LLM calls, skip repeat Groq STT when clean finalized browser transcription succeeds (preserving Groq Whisper fallback), and display stock-aware warnings (including current basket quantities) without ever overriding DB stock/price authority.
-- Never invent attributes, quantities, or prices, and never mutate inventory directly.
+- Reuse the single existing structured extraction call for complex commands; use deterministic local parsing for simple quantity/identity phrases; use `DICTATE_FIELD` for field dictation.
+- Integrate with the authenticated in-memory catalogue (`lib/helper-search.ts`) for progressive suggestions without per-word LLM calls; skip repeat Groq STT when clean finalized browser transcription succeeds; never commit bill lines from interim speech; never override catalogue prices.
 
 ## Constraints
 

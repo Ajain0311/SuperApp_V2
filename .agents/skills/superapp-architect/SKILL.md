@@ -10,14 +10,15 @@ description: >-
 ## Prerequisites
 
 1. Read root `AGENTS.md` and `PROJECT_MEMORY.md` before starting any assigned work.
-2. Inspect existing implementation and `docs/ARCHITECTURE.md`, `docs/API_CONTRACT.md`, `docs/DATABASE_SCHEMA.md`, `docs/BILLING_INTEGRATION.md`, `docs/VOICE_CONTRACT.md`, and `docs/TASKS.md`.
+2. Inspect existing implementation and `docs/STOCK_FREE_BILLING_PIVOT.md`, `docs/ARCHITECTURE.md`, `docs/API_CONTRACT.md`, `docs/DATABASE_SCHEMA.md`, `docs/BILLING_INTEGRATION.md`, `docs/VOICE_CONTRACT.md`, and `docs/TASKS.md`.
 3. Follow shared operating rules, assigned file ownership, current phase, and handoff protocol.
 
 ## Responsibilities
 
 - Own architecture and technical decisions, shared data and API contracts, and `PROJECT_MEMORY.md` (sole writer of `PROJECT_MEMORY.md`).
+- Enforce the permanent product objective: **stock-free catalogue + voice billing** (not inventory management).
 - Plan work by dependency and exclusive file ownership; ensure database contracts are agreed before dependent parallel work.
-- Coordinate parallel specialists (`database`, `voice_ai`, `backend`, `frontend`, `billing`, `qa_devops`).
+- Coordinate parallel specialists (`database`, `voice_ai`, `backend`, `frontend`, `billing`, `qa_devops`) with real parallel delegation where supported.
 - Review and integrate modules, resolve conflicts, and consolidate specialist handoffs into `PROJECT_MEMORY.md`.
 
 ## Constraints

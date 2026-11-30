@@ -40,26 +40,21 @@ assert.equal(normalizeDictation("دو پیکٹ", "text"), null);
 assert.equal(convertAsciiDigits("५०"), "50");
 assert.equal(normalizeDictation("५०", "number"), "50");
 
-// 4. Progressive live inventory-aware matching & stock validation (lib/helper-search.ts)
+// 4. Progressive live catalogue matching (lib/helper-search.ts) — stock is non-blocking
+const qtyJs = ts.transpileModule(readFileSync(new URL("../lib/voice-quantity.ts", import.meta.url), "utf8"), {
+  compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
+}).outputText;
 const searchSource = readFileSync(new URL("../lib/helper-search.ts", import.meta.url), "utf8")
   .replace(/import\s+\{[^}]+\}\s+from\s+"@\/lib\/supabase\/browser";\r?\n/, "const createSupabaseBrowserClient = () => null;\n")
   .replace(/import\s+\{[^}]+\}\s+from\s+"@\/lib\/voice-field";\r?\n/, "")
+  .replace(/import\s+\{[\s\S]*?\}\s+from\s+"@\/lib\/voice-quantity";\r?\n/, "")
   .replace(/import\s+type\s+\{[^}]+\}\s+from\s+"[^"]+";\r?\n/g, "");
-const searchJs = ts.transpileModule(searchSource, {
-  compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
-}).outputText;
-const wrappedSearchJs = `const normalizeTextToIndianEnglish = ${normalizeTextToIndianEnglish.toString()};\nconst convertAsciiDigits = ${convertAsciiDigits.toString()};\nconst UNSUPPORTED_SCRIPT = ${/[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF\u0900-\u097F]|(?!\p{Script=Latin})\p{L}/u.toString()};\nconst retailNumberWordValues = ${JSON.stringify({
-  ek: "1", one: "1", do: "2", two: "2", teen: "3", three: "3", char: "4", chaar: "4", four: "4",
-  paanch: "5", panch: "5", five: "5", chhe: "6", chhah: "6", six: "6", saat: "7", seven: "7",
-  aath: "8", eight: "8", nau: "9", nine: "9", das: "10", ten: "10", gyarah: "11", eleven: "11",
-  barah: "12", twelve: "12", pandrah: "15", fifteen: "15", bees: "20", twenty: "20",
-  pachchis: "25", pachchees: "25", tees: "30", thirty: "30", chalis: "40", chaalis: "40", forty: "40",
-  pachas: "50", pachaas: "50", fifty: "50", saath: "60", sixty: "60", sattar: "70", seventy: "70",
-  assi: "80", eighty: "80", nabbe: "90", ninety: "90", sau: "100", hundred: "100",
-  hazar: "1000", hazaar: "1000", thousand: "1000", aadha: "0.5", adha: "0.5", half: "0.5",
-  dedh: "1.5", dhai: "2.5", sawa: "1.25",
-})};\nconst unitOrCurrencyToken = new Set(["packet","packets","pack","packs","piece","pieces","pc","pcs","box","boxes","bottle","bottles","kg","kilo","kilos","kilogram","kilograms","g","gm","gram","grams","l","litre","liter","litres","liters","ml","rupaye","rupay","rupaiye","rupaya","rupiya","rupiye","rupee","rupees"]);\nfunction normalizeRetailToken(token, nextLower) { const lower = token.toLowerCase(); if (Object.hasOwn(retailNumberWordValues, lower) && nextLower && unitOrCurrencyToken.has(nextLower)) return retailNumberWordValues[lower]; const groceryMap = { doodh: "milk", dudh: "milk", chawal: "rice", chaawal: "rice", cheeni: "sugar", chini: "sugar", shakkar: "sugar", namak: "salt", sabun: "soap", tel: "oil", kilo: "kg", kilos: "kg", kilogram: "kg", kilograms: "kg", gram: "g", grams: "g", gm: "g", litre: "l", liter: "l", litres: "l", liters: "l", rupaye: "rupees", rupay: "rupees", rupaiye: "rupees", rupaya: "rupees", rupiya: "rupees", rupiye: "rupees" }; return groceryMap[lower] ?? token; }\n` + searchJs;
-const searchMod = await import(`data:text/javascript;base64,${Buffer.from(wrappedSearchJs).toString("base64")}`);
+const searchJs = ts.transpileModule(
+  `${qtyJs}\nconst normalizeTextToIndianEnglish = globalThis.__normalizeTextToIndianEnglish;\n${searchSource}`,
+  { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } },
+).outputText;
+globalThis.__normalizeTextToIndianEnglish = normalizeTextToIndianEnglish;
+const searchMod = await import(`data:text/javascript;base64,${Buffer.from(searchJs).toString("base64")}`);
 const { liveInventorySuggestions, assessStock } = searchMod;
 
 const sampleCatalogue = [
@@ -84,13 +79,13 @@ assert.equal(liveInventorySuggestions(sampleCatalogue, "Amul").matches.length, 3
 assert.equal(liveInventorySuggestions(sampleCatalogue, "Amul milk").matches.length, 2);
 const taaza = liveInventorySuggestions(sampleCatalogue, "Do packet Amul Taaza 500ml");
 assert.equal(taaza.requestedQuantity, "2");
-assert.equal(taaza.requestedUnit, "pc");
+assert.equal(taaza.requestedUnit, "packet");
 assert.equal(taaza.matches.length, 1);
 assert.equal(taaza.matches[0].sku_code, "AMUL-TAAZA-500");
 
-assert.equal(assessStock(sampleCatalogue[0].product, "1", 0).outOfStock, true);
-assert.equal(assessStock(sampleCatalogue[1].product, "10", 0).insufficient, true);
-assert.equal(assessStock(sampleCatalogue[1].product, "3", 3).insufficient, true);
-assert.equal(assessStock(sampleCatalogue[1].product, "3", 2).insufficient, false);
+assert.equal(assessStock(sampleCatalogue[0].product, "1", 0).outOfStock, false);
+assert.equal(assessStock(sampleCatalogue[1].product, "10", 0).insufficient, false);
+assert.equal(assessStock(sampleCatalogue[1].product, "3", 3).insufficient, false);
+assert.equal(assessStock(sampleCatalogue[1].product, "3", 2).outOfStock, false);
 
-console.log("Verified Indian English voice normalization, progressive inventory matching, stock validation, and unsupported script rejection.");
+console.log("Verified Indian English voice normalization, progressive catalogue matching, non-blocking stock assessment, and unsupported script rejection.");

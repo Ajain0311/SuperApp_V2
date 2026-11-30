@@ -17,12 +17,20 @@ Send `POST /api/operations` with an active Supabase staff session and `Content-T
 | `{operation:"REVIEW_ORDER",orderId}` | Admin or biller | `review_order`, returns current line prices, taxes, stock, version, and price token |
 | `{operation:"FINALIZE_INVOICE",key,orderId,expectedVersion,priceToken}` | Admin or biller holding the claim, or authorized replay | `finalize_invoice`, returns invoice and totals |
 | `{operation:"SET_STAFF_ACCESS",profileId,role,active}` | Admin | `set_staff_access`, updates access for a same-store helper or biller profile |
+| `{operation:"UPSERT_CATALOGUE_PRODUCT",key,product,productId?,aliases?,active?}` | Admin | `upsert_catalogue_product`, create/update catalogue row without stock management |
+| `{operation:"CREATE_DIRECT_BILL",key,items:[{product_id,quantity}]}` | Helper, biller, or admin | `create_direct_bill`, idempotent digital invoice from catalogue prices (no stock checks or stock movements) |
 
-Product input contains `name`, `brand`, `category`, `variant`, `package_size`, `package_unit`, `selling_unit`, optional nullable `barcode`, and the pricing fields `mrp`, `selling_price`, `purchase_price`, optional `gst_rate` and optional nullable `gst_code`. Omit `sku_code` to generate a stable SKU on the backend. A price update can supply any nonempty subset of the pricing fields. Package units are g, kg, ml, l and pc. Selling units are pc, kg and l. Each order item is `{product_id,quantity}`. For a new order, set `orderId` and `expectedVersion` to null. Subsequent updates use the last observed version.
+**Primary path (stock-free pivot):** `UPSERT_CATALOGUE_PRODUCT` and `CREATE_DIRECT_BILL`. Binding details: `docs/STOCK_FREE_BILLING_PIVOT.md`.
 
-Common responses include 400 invalid input, 401 staff session required, 403 forbidden, 404 missing resource, 409 conflict and 503 missing Supabase configuration. For a stale version, reload the order before resubmitting. A client cannot override invoice amounts or inventory rules.
+Catalogue product input: `name`, `brand`, `category`, optional `subcategory`, `variant`, `selling_price`, `selling_unit` (`pc`\|`kg`\|`l`\|`pouch`\|`packet`), optional `package_size`/`package_unit`, optional aliases, optional `active`. Server defaults `mrp` to selling price and `purchase_price` to 0 when omitted. Omit `sku_code` to auto-generate.
 
-Order lifecycle is draft → submitted → finalized. Helpers can prepare and submit their own orders. Billers and admins can edit submitted orders and finalize them. Finalization snapshots database pricing and tax, validates quantities and commits one invoice and stock deduction per order.
+Legacy product registration still accepts `openingQuantity` and full pricing fields for compatibility. Legacy package units include g, kg, ml, l, pc; selling units now also allow pouch and packet. Each bill/order item is `{product_id,quantity}`.
+
+Common responses include 400 invalid input, 401 staff session required, 403 forbidden, 404 missing resource, 409 conflict and 503 missing Supabase configuration. A client cannot override invoice amounts or catalogue prices.
+
+**Direct bill:** one operation key → at most one invoice. Server reloads catalogue prices, snapshots line identity and amounts, applies store tax settings, and writes no stock movements.
+
+Legacy order lifecycle (draft → submitted → finalized with stock deduction on `FINALIZE_INVOICE`) remains for historical compatibility and is not the primary worker UX.
 
 ## Read and preview endpoints
 

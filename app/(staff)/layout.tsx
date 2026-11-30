@@ -7,9 +7,9 @@ import { StaffControls } from "./staff-controls";
 export const dynamic = "force-dynamic";
 
 const links = {
-  ADMIN: [["Dashboard", "/admin/dashboard"], ["Products & inventory", "/admin"], ["Orders & invoices", "/billing"], ["Staff & audit", "/admin/staff"], ["Settings", "/admin/settings"]],
-  BILLER: [["Orders", "/billing"], ["Invoices", "/billing#invoices"]],
-  HELPER: [["New order", "/helper#new-order"], ["Drafts", "/helper#active-drafts"], ["Submitted", "/helper#submitted-orders"]],
+  ADMIN: [["Dashboard", "/admin/dashboard"], ["Products", "/admin"], ["Billing", "/billing"], ["Staff & audit", "/admin/staff"], ["Settings", "/admin/settings"]],
+  BILLER: [["Billing", "/billing"], ["Invoices", "/billing#invoices"]],
+  HELPER: [["Billing", "/helper#new-order"]],
 };
 
 export default async function StaffLayout({ children }: { children: ReactNode }) {

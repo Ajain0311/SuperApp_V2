@@ -1,6 +1,6 @@
 # SuperApp V2
 
-SuperApp V2 is a voice-first retail inventory and billing PWA for one store. Helpers build customer orders, billers finalize invoices, and administrators manage products, staff access and store settings.
+SuperApp V2 is a stock-free, voice-first retail billing PWA for one general store. Owners configure a product-and-price catalogue. Workers speak items into a bill and tap **Bill** for a digital invoice. See `docs/STOCK_FREE_BILLING_PIVOT.md`.
 
 ## Run locally
 

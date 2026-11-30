@@ -3,6 +3,7 @@ import { normalizeTranscriptToIndianEnglish, speechToText, structuredExtraction 
 import { databaseFailure, failure, reply, sameOrigin, staffSession } from "@/lib/inventory-api";
 import { voiceMode } from "@/lib/voice-contract";
 import { hasUnsupportedScript, normalizeTextToIndianEnglish } from "@/lib/voice-field";
+import { normalizeQuantityToSellingUnit } from "@/lib/voice-quantity";
 import { normalizeVoiceOrderQuantity } from "@/lib/voice-order-quantity";
 
 export const maxDuration = 60;
@@ -124,40 +125,63 @@ export async function POST(request: Request) {
     product_name: cleanLatin(item.product_name),
     brand: cleanLatin(item.brand),
     variant: cleanLatin(item.variant),
-    ...(mode.data === "CREATE_ORDER" && { mrp: null, selling_price: null, purchase_price: null }),
+    // CREATE_ORDER: keep selling_price only as spoken price-identity hint; never as override.
+    ...(mode.data === "CREATE_ORDER" && { mrp: null, purchase_price: null }),
   }));
   const extraction = { ...parsed.data, normalized_transcript: transcript, items: sanitizedItems };
   const modeMatches = !extraction.spoken_mode || extraction.spoken_mode === mode.data;
+  const quantityCompatible = (
+    quantity: string | null,
+    quantityUnit: string | null,
+    sellingUnit: string,
+    orderAction: string | null | undefined,
+  ) => {
+    if (!quantityUnit || orderAction === "REMOVE") return true;
+    if (normalizeQuantityToSellingUnit(quantity, quantityUnit, sellingUnit) !== "") return true;
+    return normalizeVoiceOrderQuantity(quantity, quantityUnit, sellingUnit) !== "";
+  };
   const lookup = async (item: (typeof extraction.items)[number]) => {
     const query = item.product_name?.trim() || item.brand?.trim();
     if (!query) return { candidates: [], selectedProductId: null };
     const fullPackage = item.package_size && Number(item.package_size) > 0 && item.package_unit;
     const unresolvedPackage = !fullPackage && Boolean(item.package_size || item.package_unit);
+    const packageUnit = fullPackage && item.package_unit && ["g", "kg", "ml", "l", "pc"].includes(item.package_unit)
+      ? item.package_unit
+      : null;
     const result = await supabase.rpc("match_inventory_products", {
       p_query: query,
       p_brand: item.brand,
       p_variant: item.variant,
-      p_package_size: fullPackage ? item.package_size : null,
-      p_package_unit: fullPackage ? item.package_unit : null,
+      p_package_size: fullPackage && packageUnit ? item.package_size : null,
+      p_package_unit: packageUnit,
     });
     if (result.error) return databaseFailure(result.error.code);
     const candidates: { product_id: string; exact_match: boolean; selling_unit: string }[] = result.data ?? [];
     const exact = candidates.filter((candidate) => candidate.exact_match);
-    const selected = exact.length === 1 && modeMatches && !unresolvedPackage ? exact[0] : null;
+    let selected = exact.length === 1 && modeMatches && !unresolvedPackage ? exact[0] : null;
     if (mode.data !== "CREATE_ORDER" || !candidates.length) {
       return { candidates, selectedProductId: selected?.product_id ?? null };
     }
 
     const ids = candidates.map((candidate) => candidate.product_id);
-    const [catalogue, stock] = await Promise.all([
-      supabase.from("products").select("id,selling_price,gst_rate").eq("store_id", staff.store_id).eq("active", true).in("id", ids),
-      supabase.from("inventory").select("product_id,quantity").eq("store_id", staff.store_id).in("product_id", ids),
-    ]);
+    const catalogue = await supabase.from("products")
+      .select("id,selling_price,gst_rate")
+      .eq("store_id", staff.store_id)
+      .eq("active", true)
+      .in("id", ids);
     if (catalogue.error) return databaseFailure(catalogue.error.code);
-    if (stock.error) return databaseFailure(stock.error.code);
+
+    // Inventory is optional for stock-free billing; never gate CREATE_ORDER on quantity_on_hand.
+    const stock = await supabase.from("inventory")
+      .select("product_id,quantity")
+      .eq("store_id", staff.store_id)
+      .in("product_id", ids);
+    const stockById = new Map(
+      (!stock.error && stock.data ? stock.data : []).map((product) => [product.product_id, product.quantity]),
+    );
 
     const catalogueById = new Map(catalogue.data.map((product) => [product.id, product]));
-    const stockById = new Map(stock.data.map((product) => [product.product_id, product.quantity]));
+    const priceHint = item.selling_price?.trim() || null;
     const available = candidates.flatMap((candidate) => {
       const product = catalogueById.get(candidate.product_id);
       return !product ? [] : [{
@@ -167,9 +191,29 @@ export async function POST(request: Request) {
         quantity_on_hand: stockById.get(candidate.product_id) ?? null,
       }];
     });
+
+    if (priceHint) {
+      const priced = available.filter((candidate) => {
+        const price = String(candidate.selling_price ?? "");
+        return price === priceHint || Number(price) === Number(priceHint);
+      });
+      if (priced.length === 1 && modeMatches && !unresolvedPackage) {
+        selected = priced[0];
+      } else if (priced.length > 1) {
+        const pricedExact = priced.filter((candidate) => candidate.exact_match);
+        selected = pricedExact.length === 1 && modeMatches && !unresolvedPackage ? pricedExact[0] : null;
+      } else if (selected && !priced.some((candidate) => candidate.product_id === selected?.product_id)) {
+        selected = null;
+      }
+    }
+
     const selectedProductId = selected && catalogueById.has(selected.product_id) ? selected.product_id : null;
-    const compatible = !selected || !item.quantity_unit || item.order_action === "REMOVE" ||
-      normalizeVoiceOrderQuantity(item.quantity, item.quantity_unit, selected.selling_unit) !== "";
+    const compatible = !selected || quantityCompatible(
+      item.quantity,
+      item.quantity_unit,
+      selected.selling_unit,
+      item.order_action,
+    );
     return { candidates: available, selectedProductId: compatible ? selectedProductId : null };
   };
 

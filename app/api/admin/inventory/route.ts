@@ -25,25 +25,25 @@ export async function GET(request: Request) {
   if (!filter.success) return failure("INVALID_INPUT", 400);
 
   const { q, category, brand, lowStock, page } = filter.data;
-  const [catalogue, history] = await Promise.all([
-    supabase.rpc("admin_inventory_filtered", {
-      p_query: q, p_category: category || null, p_brand: brand || null, p_low_stock: lowStock === "true",
-      p_offset: (page - 1) * pageSize, p_limit: pageSize,
-    }),
-    supabase.from("stock_movements")
-      .select("id,product_id,actor_id,movement_type,previous_quantity,quantity_delta,resulting_quantity,reference_id,created_at")
-      .eq("store_id", staff.store_id)
-      .order("created_at", { ascending: false }).order("id", { ascending: false }).limit(50),
-  ]);
+  // Catalogue listing remains store-scoped; stock history is best-effort for stock-free UX.
+  const catalogue = await supabase.rpc("admin_inventory_filtered", {
+    p_query: q, p_category: category || null, p_brand: brand || null, p_low_stock: lowStock === "true",
+    p_offset: (page - 1) * pageSize, p_limit: pageSize,
+  });
   if (catalogue.error) return databaseFailure(catalogue.error.code);
-  if (history.error) return databaseFailure(history.error.code);
   const data = z.object({ items: z.array(z.unknown()), total: z.number().int(), categories: z.array(z.string()), brands: z.array(z.string()) })
     .safeParse(catalogue.data);
   if (!data.success) return failure("DATABASE_ERROR", 500);
 
+  const history = await supabase.from("stock_movements")
+    .select("id,product_id,actor_id,movement_type,previous_quantity,quantity_delta,resulting_quantity,reference_id,created_at")
+    .eq("store_id", staff.store_id)
+    .order("created_at", { ascending: false }).order("id", { ascending: false }).limit(50);
+  const movements = history.error ? [] : history.data;
+
   return reply({ data: {
     products: data.data.items,
-    movements: history.data,
+    movements,
     categories: data.data.categories,
     brands: data.data.brands,
     total: data.data.total,
