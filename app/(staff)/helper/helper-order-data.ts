@@ -1,4 +1,5 @@
 import { orderRequest } from "@/lib/billing-client";
+import { rankByBestFuzzyMatch } from "@/lib/catalogue-match";
 import { createSupabaseBrowserClient } from "@/lib/supabase/browser";
 import type { Candidate } from "@/components/inventory-model";
 import type { VoiceOrderProduct } from "./voice-preview";
@@ -34,10 +35,16 @@ async function readProducts(storeId: string, ids: string[]) {
 export async function findProducts(storeId: string, query: string) {
   const matches = await orderRequest<Candidate[]>({ query });
   const catalogue = await readProducts(storeId, matches.map((candidate) => candidate.product_id));
-  return matches.flatMap((candidate) => {
+  const products = matches.flatMap((candidate) => {
     const product = catalogue.get(candidate.product_id);
     return product ? [product] : [];
   });
+  // Server RPC is a candidate source; final order is fuzzy best-match for every product.
+  const ranked = rankByBestFuzzyMatch(products, query, {
+    getProduct: (product) => product,
+    limit: 10,
+  });
+  return ranked.length ? ranked.map((row) => row.item) : products;
 }
 
 export async function readStoreTaxSetting(storeId: string) {

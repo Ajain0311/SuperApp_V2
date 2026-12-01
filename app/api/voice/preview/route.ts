@@ -3,7 +3,8 @@ import { normalizeTranscriptToIndianEnglish, speechToText, structuredExtraction 
 import { databaseFailure, failure, reply, sameOrigin, staffSession } from "@/lib/inventory-api";
 import { voiceMode } from "@/lib/voice-contract";
 import { hasUnsupportedScript, normalizeTextToIndianEnglish } from "@/lib/voice-field";
-import { normalizeQuantityToSellingUnit } from "@/lib/voice-quantity";
+import { rankByBestFuzzyMatch } from "@/lib/catalogue-match";
+import { extractPriceIdentity, normalizeQuantityToSellingUnit } from "@/lib/voice-quantity";
 import { normalizeVoiceOrderQuantity } from "@/lib/voice-order-quantity";
 
 export const maxDuration = 60;
@@ -157,15 +158,16 @@ export async function POST(request: Request) {
     });
     if (result.error) return databaseFailure(result.error.code);
     const candidates: { product_id: string; exact_match: boolean; selling_unit: string }[] = result.data ?? [];
-    const exact = candidates.filter((candidate) => candidate.exact_match);
-    let selected = exact.length === 1 && modeMatches && !unresolvedPackage ? exact[0] : null;
-    if (mode.data !== "CREATE_ORDER" || !candidates.length) {
+    if (!candidates.length) return { candidates: [], selectedProductId: null };
+    if (mode.data !== "CREATE_ORDER") {
+      const exact = candidates.filter((candidate) => candidate.exact_match);
+      const selected = exact.length === 1 && modeMatches && !unresolvedPackage ? exact[0] : null;
       return { candidates, selectedProductId: selected?.product_id ?? null };
     }
 
     const ids = candidates.map((candidate) => candidate.product_id);
     const catalogue = await supabase.from("products")
-      .select("id,selling_price,gst_rate")
+      .select("id,name,brand,variant,sku_code,barcode,package_size,package_unit,selling_unit,selling_price,gst_rate,product_aliases(alias)")
       .eq("store_id", staff.store_id)
       .eq("active", true)
       .in("id", ids);
@@ -181,40 +183,54 @@ export async function POST(request: Request) {
     );
 
     const catalogueById = new Map(catalogue.data.map((product) => [product.id, product]));
-    const priceHint = item.selling_price?.trim() || null;
+    const spokenQuery = [item.product_name, item.brand, item.variant].filter(Boolean).join(" ");
+    const priceHint = item.selling_price?.trim() || extractPriceIdentity(spokenQuery);
     const available = candidates.flatMap((candidate) => {
       const product = catalogueById.get(candidate.product_id);
-      return !product ? [] : [{
+      if (!product) return [];
+      const aliases = (product.product_aliases ?? []).map((row: { alias: string }) => row.alias);
+      return [{
         ...candidate,
+        name: product.name,
+        brand: product.brand,
+        variant: product.variant,
+        sku_code: product.sku_code,
+        barcode: product.barcode,
+        package_size: product.package_size,
+        package_unit: product.package_unit,
         selling_price: product.selling_price,
         gst_rate: product.gst_rate ?? undefined,
         quantity_on_hand: stockById.get(candidate.product_id) ?? null,
+        aliases,
       }];
     });
 
-    if (priceHint) {
-      const priced = available.filter((candidate) => {
-        const price = String(candidate.selling_price ?? "");
-        return price === priceHint || Number(price) === Number(priceHint);
-      });
-      if (priced.length === 1 && modeMatches && !unresolvedPackage) {
-        selected = priced[0];
-      } else if (priced.length > 1) {
-        const pricedExact = priced.filter((candidate) => candidate.exact_match);
-        selected = pricedExact.length === 1 && modeMatches && !unresolvedPackage ? pricedExact[0] : null;
-      } else if (selected && !priced.some((candidate) => candidate.product_id === selected?.product_id)) {
-        selected = null;
-      }
+    // All products: fuzzy best-match. Auto-select only a unique top score.
+    const ranked = rankByBestFuzzyMatch(available, spokenQuery, {
+      priceIdentity: priceHint,
+      getProduct: (row) => row,
+      getIdentifiers: (row) => [row.sku_code, row.barcode, ...(row.aliases ?? [])].filter(Boolean).map(String),
+      limit: 10,
+    });
+    const ordered = ranked.length
+      ? ranked.map((row) => row.item)
+      : available;
+    let selected = null as (typeof available)[number] | null;
+    if (modeMatches && !unresolvedPackage && ranked.length === 1) {
+      selected = ranked[0].item;
+    } else if (modeMatches && !unresolvedPackage) {
+      const exact = available.filter((candidate) => candidate.exact_match);
+      selected = exact.length === 1 ? exact[0] : null;
     }
 
-    const selectedProductId = selected && catalogueById.has(selected.product_id) ? selected.product_id : null;
+    const selectedProductId = selected?.product_id ?? null;
     const compatible = !selected || quantityCompatible(
       item.quantity,
       item.quantity_unit,
       selected.selling_unit,
       item.order_action,
     );
-    return { candidates: available, selectedProductId: compatible ? selectedProductId : null };
+    return { candidates: ordered, selectedProductId: compatible ? selectedProductId : null };
   };
 
   const matches = [];

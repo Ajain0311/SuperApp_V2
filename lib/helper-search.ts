@@ -1,4 +1,10 @@
 import { createSupabaseBrowserClient } from "@/lib/supabase/browser";
+import {
+  catalogueIdentifiers,
+  catalogueSearchBlob,
+  rankByBestFuzzyMatch,
+  scoreCatalogueProduct,
+} from "@/lib/catalogue-match";
 import { normalizeTextToIndianEnglish } from "@/lib/voice-field";
 import {
   extractPriceIdentity,
@@ -16,99 +22,20 @@ export type CatalogueSyncResult =
   | { status: "error" };
 
 const normalize = (value: string) => value.normalize("NFKC").toLowerCase().trim();
-const compact = (value: string) => normalize(value).replace(/[^a-z0-9]+/g, "");
 
 /** Soft client catalogue cap for progressive voice match (server search remains fallback). */
 const CATALOGUE_CACHE_LIMIT = 1000;
 
-function priceMatchTokens(sellingPrice: string | number | null | undefined): string[] {
-  if (sellingPrice == null || sellingPrice === "") return [];
-  const raw = String(sellingPrice).trim();
-  if (!/^\d+(?:\.\d{1,2})?$/.test(raw)) return [];
-  const asNumber = Number(raw);
-  const whole = Number.isInteger(asNumber) ? String(asNumber) : raw.replace(/\.?0+$/, "");
-  return [raw, whole, `₹${whole}`, `${whole}rs`, `${whole}rupees`].map(normalize);
-}
-
-function tokensOf(value: string) {
-  return normalize(value).split(/\s+/).filter(Boolean);
-}
-
-/** Fuzzy score: higher is better. Exact alias/name beats partial brand noise. */
+/** Fuzzy score for a catalogue entry — all products use the same scorer. */
 export function catalogueMatchScore(
   entry: CatalogueEntry,
   rawQuery: string,
   priceIdentity?: string | null,
 ): number {
-  const query = normalize(rawQuery);
-  const qCompact = compact(query);
-  if (!query && !priceIdentity) return 0;
-
-  const name = normalize(String(entry.product.name ?? ""));
-  const brand = normalize(String(entry.product.brand ?? ""));
-  const variant = normalize(String(entry.product.variant ?? ""));
-  const nameCompact = compact(name);
-  const brandCompact = compact(brand);
-  const textCompact = compact(entry.text);
-  const idCompacts = entry.identifiers.map(compact).filter(Boolean);
-  const words = query ? tokensOf(query) : [];
-
-  let score = 0;
-
-  if (query) {
-    if (entry.identifiers.includes(query) || idCompacts.includes(qCompact)) score += 10_000;
-    if (name === query || nameCompact === qCompact) score += 8_000;
-    else if (name.startsWith(query) || nameCompact.startsWith(qCompact)) score += 6_000;
-    else if (name.includes(query) || nameCompact.includes(qCompact) || qCompact.includes(nameCompact)) {
-      score += 4_500 + Math.min(500, nameCompact.length);
-    }
-
-    if (brand && (brand === query || brandCompact === qCompact || brand.includes(query) || query.includes(brand))) {
-      score += 1_200;
-    }
-    if (variant && (variant.includes(query) || query.includes(variant))) score += 400;
-
-    if (qCompact && textCompact.includes(qCompact)) score += 2_000;
-
-    let hitWords = 0;
-    for (const word of words) {
-      const wCompact = compact(word);
-      if (!wCompact) continue;
-      if (
-        entry.identifiers.some((id) => id === word || compact(id) === wCompact) ||
-        name === word || nameCompact === wCompact ||
-        tokensOf(name).includes(word) ||
-        nameCompact.includes(wCompact)
-      ) {
-        hitWords += 1;
-        score += 900;
-      } else if (brandCompact.includes(wCompact) || tokensOf(brand).includes(word)) {
-        hitWords += 1;
-        score += 700;
-      } else if (entry.text.includes(word) || textCompact.includes(wCompact)) {
-        hitWords += 1;
-        score += 300;
-      }
-    }
-    if (words.length) {
-      score += Math.round((hitWords / words.length) * 1_500);
-    }
-  }
-
-  if (priceIdentity) {
-    const price = normalize(priceIdentity);
-    const tokens = priceMatchTokens(entry.product.selling_price);
-    if (tokens.includes(price) || tokens.includes(normalize(String(Number(price))))) {
-      score += 3_000;
-    } else {
-      // Spoken "70 wala" must not keep ₹80 variants in the top set.
-      return 0;
-    }
-  }
-
-  // Drop noise when neither text nor price identity connected.
-  if (score < 300) return 0;
-  return score;
+  return scoreCatalogueProduct(entry.product, rawQuery, priceIdentity, {
+    text: entry.text,
+    identifiers: entry.identifiers,
+  });
 }
 
 // Keep only a complete catalogue in the mounted helper workspace for progressive voice match.
@@ -125,18 +52,18 @@ export async function syncHelperCatalogue(store: string, signal?: AbortSignal): 
   if (error || !data) return { status: "error" };
   if (data.length > CATALOGUE_CACHE_LIMIT) return { status: "too_large" };
   const entries = data.map(({ id, barcode, product_aliases, inventory, ...fields }) => {
-    const identifiers = [fields.sku_code, barcode, ...product_aliases.map((a) => a.alias)].filter(Boolean).map(normalize);
+    const aliases = product_aliases.map((alias) => alias.alias);
+    const matchable = { ...fields, barcode, aliases };
+    const identifiers = catalogueIdentifiers(matchable);
     const stock = Array.isArray(inventory) ? inventory[0] : inventory;
-    const priceTokens = priceMatchTokens(fields.selling_price);
     return {
       identifiers,
-      text: normalize([
-        fields.name, fields.brand, fields.variant,
-        fields.package_size, fields.package_unit, String(fields.package_size) + fields.package_unit,
-        fields.selling_unit, fields.selling_price, ...priceTokens,
-        ...identifiers,
-      ].join(" ")),
-      product: { ...fields, product_id: id, quantity_on_hand: stock?.quantity ?? null },
+      text: catalogueSearchBlob(matchable, identifiers),
+      product: {
+        ...fields,
+        product_id: id,
+        quantity_on_hand: stock?.quantity ?? null,
+      } as VoiceOrderProduct,
     };
   });
   return { status: "ok", entries };
@@ -148,31 +75,19 @@ export async function loadHelperCatalogue(store: string, signal?: AbortSignal): 
 }
 
 /**
- * Fuzzy catalogue match: rank by score and return best matches first.
- * Spoken "good day" / "goodday" should surface Britannia Good Day ahead of weak partials.
- * Equal top scores stay together so the UI can ask the worker to choose.
+ * Fuzzy catalogue match for every product: return only the best score.
+ * Clear winner → one product. Exact score tie → worker chooses among ties.
  */
 export function localMatches(entries: CatalogueEntry[], raw: string, priceIdentity?: string | null) {
   const query = normalize(raw);
   if (!query && !priceIdentity) return [];
-
-  const scored = entries
-    .map((row) => ({ row, score: catalogueMatchScore(row, query, priceIdentity) }))
-    .filter((row) => row.score > 0)
-    .sort((a, b) => {
-      if (b.score !== a.score) return b.score - a.score;
-      const nameA = String(a.row.product.name ?? "");
-      const nameB = String(b.row.product.name ?? "");
-      return nameA.localeCompare(nameB);
-    });
-
-  if (!scored.length) return [];
-
-  const best = scored[0].score;
-  // Keep only true near-ties for disambiguation (e.g. two Good Day packs).
-  // Clear winners like "Amul Taaza" must beat "Amul Gold" alone.
-  const strong = scored.filter((row) => row.score >= best * 0.9 || row.score >= best - 350);
-  return strong.slice(0, 10).map((row) => row.row.product);
+  return rankByBestFuzzyMatch(entries, query, {
+    priceIdentity,
+    getProduct: (entry) => entry.product,
+    getText: (entry) => entry.text,
+    getIdentifiers: (entry) => entry.identifiers,
+    limit: 10,
+  }).map((row) => row.item.product);
 }
 
 const packageUnitWords = new Set([

@@ -50,13 +50,17 @@ assert.doesNotMatch(stripQuantityAndPriceIdentity("70 wala chawal aadha kilo"), 
 
 const fieldMod = await loadModule(transpile("../lib/voice-field.ts"));
 const qtyJs = transpile("../lib/voice-quantity.ts");
+const matchJs = transpile("../lib/catalogue-match.ts");
 const searchSource = readFileSync(new URL("../lib/helper-search.ts", import.meta.url), "utf8")
   .replace(/import\s+\{[^}]+\}\s+from\s+"@\/lib\/supabase\/browser";\r?\n/, "const createSupabaseBrowserClient = () => null;\n")
   .replace(/import\s+\{[^}]+\}\s+from\s+"@\/lib\/voice-field";\r?\n/, "")
   .replace(/import\s+\{[\s\S]*?\}\s+from\s+"@\/lib\/voice-quantity";\r?\n/, "")
-  .replace(/import\s+type\s+\{[^}]+\}\s+from\s+"[^"]+";\r?\n/g, "");
+  .replace(/import\s+\{[\s\S]*?\}\s+from\s+"@\/lib\/catalogue-match";\r?\n/, "")
+  .replace(/import\s+type\s+\{[^}]+\}\s+from\s+"[^"]+";\r?\n/g, "")
+  // catalogue-match already declares normalize in the combined bundle
+  .replace(/const normalize = \(value: string\) => value\.normalize\("NFKC"\)\.toLowerCase\(\)\.trim\(\);\r?\n/, "");
 const searchJs = ts.transpileModule(
-  `${qtyJs}\nconst normalizeTextToIndianEnglish = globalThis.__normalizeTextToIndianEnglish;\n${searchSource}`,
+  `${qtyJs}\n${matchJs}\nconst normalizeTextToIndianEnglish = globalThis.__normalizeTextToIndianEnglish;\n${searchSource}`,
   { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } },
 ).outputText;
 globalThis.__normalizeTextToIndianEnglish = fieldMod.normalizeTextToIndianEnglish;
