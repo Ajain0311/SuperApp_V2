@@ -1,0 +1,1344 @@
+[
+  {
+    "name": "Rice",
+    "brand": "India Gate",
+    "category": "Staples",
+    "subcategory": "Rice",
+    "variant": "70 wala",
+    "selling_price": "70.00",
+    "selling_unit": "kg",
+    "aliases": [
+      { "alias": "chawal", "language": "hi" },
+      { "alias": "70 wala rice", "language": "hinglish" },
+      { "alias": "70 wale chawal", "language": "hinglish" },
+      { "alias": "sasta chawal", "language": "hi" }
+    ]
+  },
+  {
+    "name": "Rice",
+    "brand": "India Gate",
+    "category": "Staples",
+    "subcategory": "Rice",
+    "variant": "80 wala",
+    "selling_price": "80.00",
+    "selling_unit": "kg",
+    "aliases": [
+      { "alias": "80 wala rice", "language": "hinglish" },
+      { "alias": "80 wale chawal", "language": "hinglish" },
+      { "alias": "achha chawal", "language": "hi" }
+    ]
+  },
+  {
+    "name": "Basmati Rice",
+    "brand": "Daawat",
+    "category": "Staples",
+    "subcategory": "Rice",
+    "variant": "Rozana",
+    "selling_price": "95.00",
+    "selling_unit": "kg",
+    "aliases": [
+      { "alias": "basmati", "language": "en" },
+      { "alias": "basmati chawal", "language": "hi" }
+    ]
+  },
+  {
+    "name": "Sona Masoori Rice",
+    "brand": "",
+    "category": "Staples",
+    "subcategory": "Rice",
+    "variant": "Loose",
+    "selling_price": "55.00",
+    "selling_unit": "kg",
+    "aliases": [
+      { "alias": "sona masoori", "language": "en" },
+      { "alias": "sonamasuri chawal", "language": "hinglish" }
+    ]
+  },
+  {
+    "name": "Atta",
+    "brand": "Aashirvaad",
+    "category": "Staples",
+    "subcategory": "Flour",
+    "variant": "Whole Wheat 5kg pack rate",
+    "selling_price": "48.00",
+    "selling_unit": "kg",
+    "aliases": [
+      { "alias": "aata", "language": "hi" },
+      { "alias": "gehu ka atta", "language": "hi" },
+      { "alias": "wheat flour", "language": "en" }
+    ]
+  },
+  {
+    "name": "Atta",
+    "brand": "Fortune",
+    "category": "Staples",
+    "subcategory": "Flour",
+    "variant": "Chakki Fresh",
+    "selling_price": "45.00",
+    "selling_unit": "kg",
+    "aliases": [
+      { "alias": "fortune atta", "language": "en" },
+      { "alias": "chakki atta", "language": "hinglish" }
+    ]
+  },
+  {
+    "name": "Maida",
+    "brand": "",
+    "category": "Staples",
+    "subcategory": "Flour",
+    "variant": "Loose",
+    "selling_price": "42.00",
+    "selling_unit": "kg",
+    "aliases": [
+      { "alias": "maida", "language": "hi" },
+      { "alias": "refined flour", "language": "en" }
+    ]
+  },
+  {
+    "name": "Besan",
+    "brand": "Fortune",
+    "category": "Staples",
+    "subcategory": "Flour",
+    "variant": "Fine",
+    "selling_price": "90.00",
+    "selling_unit": "kg",
+    "aliases": [
+      { "alias": "besan", "language": "hi" },
+      { "alias": "gram flour", "language": "en" },
+      { "alias": "chane ka atta", "language": "hi" }
+    ]
+  },
+  {
+    "name": "Sugar",
+    "brand": "",
+    "category": "Staples",
+    "subcategory": "Sugar",
+    "variant": "White Loose",
+    "selling_price": "46.00",
+    "selling_unit": "kg",
+    "aliases": [
+      { "alias": "chini", "language": "hi" },
+      { "alias": "shakkar", "language": "hi" },
+      { "alias": "cheeni", "language": "hinglish" }
+    ]
+  },
+  {
+    "name": "Jaggery",
+    "brand": "",
+    "category": "Staples",
+    "subcategory": "Sugar",
+    "variant": "Block",
+    "selling_price": "60.00",
+    "selling_unit": "kg",
+    "aliases": [
+      { "alias": "gur", "language": "hi" },
+      { "alias": "gud", "language": "hinglish" }
+    ]
+  },
+  {
+    "name": "Salt",
+    "brand": "Tata",
+    "category": "Staples",
+    "subcategory": "Salt",
+    "variant": "Iodized",
+    "selling_price": "28.00",
+    "selling_unit": "kg",
+    "aliases": [
+      { "alias": "namak", "language": "hi" },
+      { "alias": "tata namak", "language": "hinglish" }
+    ]
+  },
+  {
+    "name": "Rock Salt",
+    "brand": "Tata",
+    "category": "Staples",
+    "subcategory": "Salt",
+    "variant": "Sendha",
+    "selling_price": "40.00",
+    "selling_unit": "kg",
+    "aliases": [
+      { "alias": "sendha namak", "language": "hi" },
+      { "alias": "saindha namak", "language": "hinglish" }
+    ]
+  },
+  {
+    "name": "Toor Dal",
+    "brand": "",
+    "category": "Pulses",
+    "subcategory": "Dal",
+    "variant": "Arhar Loose",
+    "selling_price": "160.00",
+    "selling_unit": "kg",
+    "aliases": [
+      { "alias": "toor", "language": "en" },
+      { "alias": "arhar dal", "language": "hi" },
+      { "alias": "tuar dal", "language": "hinglish" }
+    ]
+  },
+  {
+    "name": "Masoor Dal",
+    "brand": "",
+    "category": "Pulses",
+    "subcategory": "Dal",
+    "variant": "Red Loose",
+    "selling_price": "110.00",
+    "selling_unit": "kg",
+    "aliases": [
+      { "alias": "masoor", "language": "hi" },
+      { "alias": "masoor dal", "language": "hi" },
+      { "alias": "red lentil", "language": "en" }
+    ]
+  },
+  {
+    "name": "Mix Dal",
+    "brand": "",
+    "category": "Pulses",
+    "subcategory": "Dal",
+    "variant": "Loose Mix",
+    "selling_price": "120.00",
+    "selling_unit": "kg",
+    "aliases": [
+      { "alias": "mix dal", "language": "en" },
+      { "alias": "mili juli dal", "language": "hi" },
+      { "alias": "mixed dal", "language": "hinglish" }
+    ]
+  },
+  {
+    "name": "Moong Dal",
+    "brand": "",
+    "category": "Pulses",
+    "subcategory": "Dal",
+    "variant": "Dhuli",
+    "selling_price": "130.00",
+    "selling_unit": "kg",
+    "aliases": [
+      { "alias": "moong", "language": "hi" },
+      { "alias": "moong dal", "language": "hi" },
+      { "alias": "yellow moong", "language": "en" }
+    ]
+  },
+  {
+    "name": "Chana Dal",
+    "brand": "",
+    "category": "Pulses",
+    "subcategory": "Dal",
+    "variant": "Loose",
+    "selling_price": "95.00",
+    "selling_unit": "kg",
+    "aliases": [
+      { "alias": "chana dal", "language": "hi" },
+      { "alias": "chane ki dal", "language": "hinglish" }
+    ]
+  },
+  {
+    "name": "Urad Dal",
+    "brand": "",
+    "category": "Pulses",
+    "subcategory": "Dal",
+    "variant": "Dhuli White",
+    "selling_price": "140.00",
+    "selling_unit": "kg",
+    "aliases": [
+      { "alias": "urad", "language": "hi" },
+      { "alias": "urad dal", "language": "hi" },
+      { "alias": "kali dal white", "language": "hinglish" }
+    ]
+  },
+  {
+    "name": "Rajma",
+    "brand": "",
+    "category": "Pulses",
+    "subcategory": "Beans",
+    "variant": "Jammu",
+    "selling_price": "150.00",
+    "selling_unit": "kg",
+    "aliases": [
+      { "alias": "rajma", "language": "hi" },
+      { "alias": "kidney beans", "language": "en" }
+    ]
+  },
+  {
+    "name": "Kabuli Chana",
+    "brand": "",
+    "category": "Pulses",
+    "subcategory": "Beans",
+    "variant": "Large",
+    "selling_price": "100.00",
+    "selling_unit": "kg",
+    "aliases": [
+      { "alias": "chole", "language": "hi" },
+      { "alias": "kabuli chana", "language": "hi" },
+      { "alias": "chickpeas", "language": "en" }
+    ]
+  },
+  {
+    "name": "Mustard Oil",
+    "brand": "Fortune",
+    "category": "Oils",
+    "subcategory": "Cooking Oil",
+    "variant": "Kachi Ghani",
+    "selling_price": "180.00",
+    "selling_unit": "l",
+    "aliases": [
+      { "alias": "sarson tel", "language": "hi" },
+      { "alias": "mustard oil", "language": "en" },
+      { "alias": "sarso ka tel", "language": "hinglish" }
+    ]
+  },
+  {
+    "name": "Sunflower Oil",
+    "brand": "Fortune",
+    "category": "Oils",
+    "subcategory": "Cooking Oil",
+    "variant": "Refined",
+    "selling_price": "145.00",
+    "selling_unit": "l",
+    "aliases": [
+      { "alias": "sunflower tel", "language": "hinglish" },
+      { "alias": "fortune oil", "language": "en" }
+    ]
+  },
+  {
+    "name": "Soyabean Oil",
+    "brand": "Fortune",
+    "category": "Oils",
+    "subcategory": "Cooking Oil",
+    "variant": "Refined",
+    "selling_price": "135.00",
+    "selling_unit": "l",
+    "aliases": [
+      { "alias": "soya oil", "language": "en" },
+      { "alias": "soyabean tel", "language": "hinglish" }
+    ]
+  },
+  {
+    "name": "Groundnut Oil",
+    "brand": "Dhara",
+    "category": "Oils",
+    "subcategory": "Cooking Oil",
+    "variant": "Filtered",
+    "selling_price": "190.00",
+    "selling_unit": "l",
+    "aliases": [
+      { "alias": "moongfali tel", "language": "hi" },
+      { "alias": "groundnut oil", "language": "en" }
+    ]
+  },
+  {
+    "name": "Ghee",
+    "brand": "Amul",
+    "category": "Oils",
+    "subcategory": "Ghee",
+    "variant": "Pure Cow",
+    "selling_price": "620.00",
+    "selling_unit": "kg",
+    "aliases": [
+      { "alias": "ghee", "language": "hi" },
+      { "alias": "amul ghee", "language": "en" },
+      { "alias": "desi ghee", "language": "hinglish" }
+    ]
+  },
+  {
+    "name": "Turmeric Powder",
+    "brand": "Everest",
+    "category": "Spices",
+    "subcategory": "Powder",
+    "variant": "100g pouch rate",
+    "selling_price": "280.00",
+    "selling_unit": "kg",
+    "aliases": [
+      { "alias": "haldi", "language": "hi" },
+      { "alias": "haldi powder", "language": "hinglish" },
+      { "alias": "turmeric", "language": "en" }
+    ]
+  },
+  {
+    "name": "Red Chilli Powder",
+    "brand": "Everest",
+    "category": "Spices",
+    "subcategory": "Powder",
+    "variant": "Regular",
+    "selling_price": "320.00",
+    "selling_unit": "kg",
+    "aliases": [
+      { "alias": "lal mirch", "language": "hi" },
+      { "alias": "mirchi powder", "language": "hinglish" },
+      { "alias": "chilli powder", "language": "en" }
+    ]
+  },
+  {
+    "name": "Coriander Powder",
+    "brand": "Everest",
+    "category": "Spices",
+    "subcategory": "Powder",
+    "variant": "Dhania",
+    "selling_price": "220.00",
+    "selling_unit": "kg",
+    "aliases": [
+      { "alias": "dhania powder", "language": "hi" },
+      { "alias": "dhaniya", "language": "hinglish" }
+    ]
+  },
+  {
+    "name": "Garam Masala",
+    "brand": "MDH",
+    "category": "Spices",
+    "subcategory": "Blend",
+    "variant": "Kitchen King style",
+    "selling_price": "450.00",
+    "selling_unit": "kg",
+    "aliases": [
+      { "alias": "garam masala", "language": "hi" },
+      { "alias": "mdh garam masala", "language": "en" }
+    ]
+  },
+  {
+    "name": "Cumin Seeds",
+    "brand": "",
+    "category": "Spices",
+    "subcategory": "Whole",
+    "variant": "Jeera Loose",
+    "selling_price": "380.00",
+    "selling_unit": "kg",
+    "aliases": [
+      { "alias": "jeera", "language": "hi" },
+      { "alias": "zeera", "language": "hinglish" },
+      { "alias": "cumin", "language": "en" }
+    ]
+  },
+  {
+    "name": "Mustard Seeds",
+    "brand": "",
+    "category": "Spices",
+    "subcategory": "Whole",
+    "variant": "Rai Loose",
+    "selling_price": "120.00",
+    "selling_unit": "kg",
+    "aliases": [
+      { "alias": "rai", "language": "hi" },
+      { "alias": "sarson dana", "language": "hinglish" }
+    ]
+  },
+  {
+    "name": "Black Pepper",
+    "brand": "",
+    "category": "Spices",
+    "subcategory": "Whole",
+    "variant": "Whole Loose",
+    "selling_price": "650.00",
+    "selling_unit": "kg",
+    "aliases": [
+      { "alias": "kali mirch", "language": "hi" },
+      { "alias": "black pepper", "language": "en" }
+    ]
+  },
+  {
+    "name": "Tea",
+    "brand": "Tata Tea",
+    "category": "Beverages",
+    "subcategory": "Tea",
+    "variant": "Gold",
+    "selling_price": "480.00",
+    "selling_unit": "kg",
+    "aliases": [
+      { "alias": "chai", "language": "hi" },
+      { "alias": "tata chai", "language": "hinglish" },
+      { "alias": "tea leaves", "language": "en" }
+    ]
+  },
+  {
+    "name": "Tea",
+    "brand": "Red Label",
+    "category": "Beverages",
+    "subcategory": "Tea",
+    "variant": "Natural Care",
+    "selling_price": "420.00",
+    "selling_unit": "kg",
+    "aliases": [
+      { "alias": "red label", "language": "en" },
+      { "alias": "red label chai", "language": "hinglish" }
+    ]
+  },
+  {
+    "name": "Coffee",
+    "brand": "Nescafe",
+    "category": "Beverages",
+    "subcategory": "Coffee",
+    "variant": "Classic Jar rate",
+    "selling_price": "1200.00",
+    "selling_unit": "kg",
+    "aliases": [
+      { "alias": "nescafe", "language": "en" },
+      { "alias": "coffee powder", "language": "en" }
+    ]
+  },
+  {
+    "name": "Milk",
+    "brand": "Amul",
+    "category": "Dairy",
+    "subcategory": "Milk",
+    "variant": "Taaza 500ml",
+    "selling_price": "28.00",
+    "selling_unit": "packet",
+    "aliases": [
+      { "alias": "doodh", "language": "hi" },
+      { "alias": "amul milk", "language": "en" },
+      { "alias": "half litre doodh", "language": "hinglish" }
+    ]
+  },
+  {
+    "name": "Milk",
+    "brand": "Amul",
+    "category": "Dairy",
+    "subcategory": "Milk",
+    "variant": "Taaza 1L",
+    "selling_price": "56.00",
+    "selling_unit": "packet",
+    "aliases": [
+      { "alias": "one litre milk", "language": "en" },
+      { "alias": "ek litre doodh", "language": "hinglish" }
+    ]
+  },
+  {
+    "name": "Curd",
+    "brand": "Amul",
+    "category": "Dairy",
+    "subcategory": "Curd",
+    "variant": "Masti Cup 400g",
+    "selling_price": "30.00",
+    "selling_unit": "pc",
+    "aliases": [
+      { "alias": "dahi", "language": "hi" },
+      { "alias": "curd", "language": "en" },
+      { "alias": "amul dahi", "language": "hinglish" }
+    ]
+  },
+  {
+    "name": "Butter",
+    "brand": "Amul",
+    "category": "Dairy",
+    "subcategory": "Butter",
+    "variant": "100g",
+    "selling_price": "58.00",
+    "selling_unit": "pc",
+    "aliases": [
+      { "alias": "makkhan", "language": "hi" },
+      { "alias": "amul butter", "language": "en" }
+    ]
+  },
+  {
+    "name": "Paneer",
+    "brand": "Amul",
+    "category": "Dairy",
+    "subcategory": "Paneer",
+    "variant": "200g",
+    "selling_price": "90.00",
+    "selling_unit": "pc",
+    "aliases": [
+      { "alias": "paneer", "language": "hi" },
+      { "alias": "cottage cheese", "language": "en" }
+    ]
+  },
+  {
+    "name": "Eggs",
+    "brand": "",
+    "category": "Dairy",
+    "subcategory": "Eggs",
+    "variant": "Farm Fresh",
+    "selling_price": "7.00",
+    "selling_unit": "pc",
+    "aliases": [
+      { "alias": "anda", "language": "hi" },
+      { "alias": "ande", "language": "hi" },
+      { "alias": "egg", "language": "en" }
+    ]
+  },
+  {
+    "name": "Bread",
+    "brand": "Britannia",
+    "category": "Bakery",
+    "subcategory": "Bread",
+    "variant": "Regular White",
+    "selling_price": "40.00",
+    "selling_unit": "pc",
+    "aliases": [
+      { "alias": "double roti", "language": "hi" },
+      { "alias": "bread", "language": "en" }
+    ]
+  },
+  {
+    "name": "Pav",
+    "brand": "",
+    "category": "Bakery",
+    "subcategory": "Bread",
+    "variant": "Soft Pack of 6",
+    "selling_price": "25.00",
+    "selling_unit": "packet",
+    "aliases": [
+      { "alias": "pav", "language": "hi" },
+      { "alias": "bun", "language": "en" }
+    ]
+  },
+  {
+    "name": "Marie Gold",
+    "brand": "Britannia",
+    "category": "Biscuits",
+    "subcategory": "Sweet",
+    "variant": "Standard Pack",
+    "selling_price": "30.00",
+    "selling_unit": "packet",
+    "aliases": [
+      { "alias": "marie", "language": "en" },
+      { "alias": "marie biscuit", "language": "hinglish" }
+    ]
+  },
+  {
+    "name": "Good Day",
+    "brand": "Britannia",
+    "category": "Biscuits",
+    "subcategory": "Sweet",
+    "variant": "Butter Cookies",
+    "selling_price": "35.00",
+    "selling_unit": "packet",
+    "aliases": [
+      { "alias": "good day", "language": "en" },
+      { "alias": "goodday biscuit", "language": "hinglish" }
+    ]
+  },
+  {
+    "name": "Parle-G",
+    "brand": "Parle",
+    "category": "Biscuits",
+    "subcategory": "Sweet",
+    "variant": "Glucose Large",
+    "selling_price": "10.00",
+    "selling_unit": "packet",
+    "aliases": [
+      { "alias": "parle g", "language": "en" },
+      { "alias": "parleji", "language": "hinglish" },
+      { "alias": "glucose biscuit", "language": "en" }
+    ]
+  },
+  {
+    "name": "Hide and Seek",
+    "brand": "Parle",
+    "category": "Biscuits",
+    "subcategory": "Chocolate",
+    "variant": "Standard",
+    "selling_price": "30.00",
+    "selling_unit": "packet",
+    "aliases": [
+      { "alias": "hide and seek", "language": "en" },
+      { "alias": "chocolate biscuit", "language": "en" }
+    ]
+  },
+  {
+    "name": "Bourbon",
+    "brand": "Britannia",
+    "category": "Biscuits",
+    "subcategory": "Chocolate",
+    "variant": "Cream",
+    "selling_price": "40.00",
+    "selling_unit": "packet",
+    "aliases": [
+      { "alias": "bourbon", "language": "en" },
+      { "alias": "bourbon biscuit", "language": "en" }
+    ]
+  },
+  {
+    "name": "Monaco",
+    "brand": "Parle",
+    "category": "Biscuits",
+    "subcategory": "Salty",
+    "variant": "Classic",
+    "selling_price": "20.00",
+    "selling_unit": "packet",
+    "aliases": [
+      { "alias": "monaco", "language": "en" },
+      { "alias": "salty biscuit", "language": "en" }
+    ]
+  },
+  {
+    "name": "Lays Classic",
+    "brand": "Lays",
+    "category": "Snacks",
+    "subcategory": "Chips",
+    "variant": "Salted Rs20",
+    "selling_price": "20.00",
+    "selling_unit": "packet",
+    "aliases": [
+      { "alias": "lays", "language": "en" },
+      { "alias": "chips", "language": "en" },
+      { "alias": "aloo chips", "language": "hinglish" }
+    ]
+  },
+  {
+    "name": "Kurkure",
+    "brand": "Kurkure",
+    "category": "Snacks",
+    "subcategory": "Namkeen",
+    "variant": "Masala Munch Rs20",
+    "selling_price": "20.00",
+    "selling_unit": "packet",
+    "aliases": [
+      { "alias": "kurkure", "language": "en" },
+      { "alias": "masala kurkure", "language": "hinglish" }
+    ]
+  },
+  {
+    "name": "Haldiram Bhujia",
+    "brand": "Haldiram",
+    "category": "Snacks",
+    "subcategory": "Namkeen",
+    "variant": "Aloo Bhujia 200g",
+    "selling_price": "55.00",
+    "selling_unit": "packet",
+    "aliases": [
+      { "alias": "bhujia", "language": "hi" },
+      { "alias": "aloo bhujia", "language": "hi" },
+      { "alias": "haldiram namkeen", "language": "hinglish" }
+    ]
+  },
+  {
+    "name": "Mixture",
+    "brand": "Haldiram",
+    "category": "Snacks",
+    "subcategory": "Namkeen",
+    "variant": "Navratan 200g",
+    "selling_price": "60.00",
+    "selling_unit": "packet",
+    "aliases": [
+      { "alias": "mixture", "language": "en" },
+      { "alias": "navratan mixture", "language": "hinglish" }
+    ]
+  },
+  {
+    "name": "Maggi Noodles",
+    "brand": "Maggi",
+    "category": "Instant Food",
+    "subcategory": "Noodles",
+    "variant": "Masala 2-Minute",
+    "selling_price": "14.00",
+    "selling_unit": "packet",
+    "aliases": [
+      { "alias": "maggi", "language": "en" },
+      { "alias": "maggi noodles", "language": "en" },
+      { "alias": "2 minute maggi", "language": "hinglish" }
+    ]
+  },
+  {
+    "name": "Yippee Noodles",
+    "brand": "Sunfeast",
+    "category": "Instant Food",
+    "subcategory": "Noodles",
+    "variant": "Magic Masala",
+    "selling_price": "12.00",
+    "selling_unit": "packet",
+    "aliases": [
+      { "alias": "yippee", "language": "en" },
+      { "alias": "yippee noodles", "language": "en" }
+    ]
+  },
+  {
+    "name": "Poha",
+    "brand": "",
+    "category": "Staples",
+    "subcategory": "Breakfast",
+    "variant": "Thick Loose",
+    "selling_price": "50.00",
+    "selling_unit": "kg",
+    "aliases": [
+      { "alias": "poha", "language": "hi" },
+      { "alias": "chivda rice", "language": "hinglish" },
+      { "alias": "flattened rice", "language": "en" }
+    ]
+  },
+  {
+    "name": "Sooji",
+    "brand": "",
+    "category": "Staples",
+    "subcategory": "Breakfast",
+    "variant": "Rava Loose",
+    "selling_price": "48.00",
+    "selling_unit": "kg",
+    "aliases": [
+      { "alias": "sooji", "language": "hi" },
+      { "alias": "rava", "language": "hi" },
+      { "alias": "semolina", "language": "en" }
+    ]
+  },
+  {
+    "name": "Surf Excel",
+    "brand": "Surf Excel",
+    "category": "Detergents",
+    "subcategory": "Detergent",
+    "variant": "Rs10 Pouch",
+    "selling_price": "10.00",
+    "selling_unit": "pouch",
+    "aliases": [
+      { "alias": "surf excel 10", "language": "en" },
+      { "alias": "das rupaye wala surf", "language": "hinglish" },
+      { "alias": "surf 10 wala", "language": "hinglish" }
+    ]
+  },
+  {
+    "name": "Surf Excel",
+    "brand": "Surf Excel",
+    "category": "Detergents",
+    "subcategory": "Detergent",
+    "variant": "Rs20 Pouch",
+    "selling_price": "20.00",
+    "selling_unit": "pouch",
+    "aliases": [
+      { "alias": "surf excel 20", "language": "en" },
+      { "alias": "bees rupaye wala surf", "language": "hinglish" },
+      { "alias": "surf 20 wala", "language": "hinglish" }
+    ]
+  },
+  {
+    "name": "Surf Excel Easy Wash",
+    "brand": "Surf Excel",
+    "category": "Detergents",
+    "subcategory": "Detergent",
+    "variant": "1kg Pack",
+    "selling_price": "145.00",
+    "selling_unit": "pc",
+    "aliases": [
+      { "alias": "surf excel kilo", "language": "hinglish" },
+      { "alias": "detergent powder", "language": "en" }
+    ]
+  },
+  {
+    "name": "Tide",
+    "brand": "Tide",
+    "category": "Detergents",
+    "subcategory": "Detergent",
+    "variant": "Jasmine Rose Rs10",
+    "selling_price": "10.00",
+    "selling_unit": "pouch",
+    "aliases": [
+      { "alias": "tide 10", "language": "en" },
+      { "alias": "tide pouch", "language": "en" }
+    ]
+  },
+  {
+    "name": "Rin",
+    "brand": "Rin",
+    "category": "Detergents",
+    "subcategory": "Bar",
+    "variant": "Advanced Bar",
+    "selling_price": "15.00",
+    "selling_unit": "pc",
+    "aliases": [
+      { "alias": "rin", "language": "en" },
+      { "alias": "rin sabun", "language": "hinglish" }
+    ]
+  },
+  {
+    "name": "Vim Bar",
+    "brand": "Vim",
+    "category": "Detergents",
+    "subcategory": "Dishwash",
+    "variant": "Lemon",
+    "selling_price": "20.00",
+    "selling_unit": "pc",
+    "aliases": [
+      { "alias": "vim", "language": "en" },
+      { "alias": "bartan sabun", "language": "hi" },
+      { "alias": "dishwash bar", "language": "en" }
+    ]
+  },
+  {
+    "name": "Vim Liquid",
+    "brand": "Vim",
+    "category": "Detergents",
+    "subcategory": "Dishwash",
+    "variant": "500ml",
+    "selling_price": "110.00",
+    "selling_unit": "pc",
+    "aliases": [
+      { "alias": "vim liquid", "language": "en" },
+      { "alias": "dishwash liquid", "language": "en" }
+    ]
+  },
+  {
+    "name": "Harpic",
+    "brand": "Harpic",
+    "category": "Detergents",
+    "subcategory": "Toilet Cleaner",
+    "variant": "Original 500ml",
+    "selling_price": "95.00",
+    "selling_unit": "pc",
+    "aliases": [
+      { "alias": "harpic", "language": "en" },
+      { "alias": "toilet cleaner", "language": "en" }
+    ]
+  },
+  {
+    "name": "Lizol",
+    "brand": "Lizol",
+    "category": "Detergents",
+    "subcategory": "Floor Cleaner",
+    "variant": "Citrus 500ml",
+    "selling_price": "99.00",
+    "selling_unit": "pc",
+    "aliases": [
+      { "alias": "lizol", "language": "en" },
+      { "alias": "floor cleaner", "language": "en" }
+    ]
+  },
+  {
+    "name": "Lifebuoy Soap",
+    "brand": "Lifebuoy",
+    "category": "Personal Care",
+    "subcategory": "Soap",
+    "variant": "Total 125g",
+    "selling_price": "30.00",
+    "selling_unit": "pc",
+    "aliases": [
+      { "alias": "lifebuoy", "language": "en" },
+      { "alias": "lifebuoy sabun", "language": "hinglish" }
+    ]
+  },
+  {
+    "name": "Lux Soap",
+    "brand": "Lux",
+    "category": "Personal Care",
+    "subcategory": "Soap",
+    "variant": "Velvet Touch",
+    "selling_price": "35.00",
+    "selling_unit": "pc",
+    "aliases": [
+      { "alias": "lux", "language": "en" },
+      { "alias": "lux sabun", "language": "hinglish" }
+    ]
+  },
+  {
+    "name": "Dove Soap",
+    "brand": "Dove",
+    "category": "Personal Care",
+    "subcategory": "Soap",
+    "variant": "Cream Beauty Bar",
+    "selling_price": "55.00",
+    "selling_unit": "pc",
+    "aliases": [
+      { "alias": "dove", "language": "en" },
+      { "alias": "dove sabun", "language": "hinglish" }
+    ]
+  },
+  {
+    "name": "Dettol Soap",
+    "brand": "Dettol",
+    "category": "Personal Care",
+    "subcategory": "Soap",
+    "variant": "Original",
+    "selling_price": "40.00",
+    "selling_unit": "pc",
+    "aliases": [
+      { "alias": "dettol sabun", "language": "hinglish" },
+      { "alias": "dettol soap", "language": "en" }
+    ]
+  },
+  {
+    "name": "Clinic Plus Shampoo",
+    "brand": "Clinic Plus",
+    "category": "Personal Care",
+    "subcategory": "Hair",
+    "variant": "Rs3 Sachet",
+    "selling_price": "3.00",
+    "selling_unit": "pouch",
+    "aliases": [
+      { "alias": "clinic plus", "language": "en" },
+      { "alias": "shampoo sachet", "language": "en" }
+    ]
+  },
+  {
+    "name": "Sunsilk Shampoo",
+    "brand": "Sunsilk",
+    "category": "Personal Care",
+    "subcategory": "Hair",
+    "variant": "Black Shine 180ml",
+    "selling_price": "120.00",
+    "selling_unit": "pc",
+    "aliases": [
+      { "alias": "sunsilk", "language": "en" },
+      { "alias": "shampoo bottle", "language": "en" }
+    ]
+  },
+  {
+    "name": "Colgate Toothpaste",
+    "brand": "Colgate",
+    "category": "Personal Care",
+    "subcategory": "Oral Care",
+    "variant": "Strong Teeth 100g",
+    "selling_price": "62.00",
+    "selling_unit": "pc",
+    "aliases": [
+      { "alias": "colgate", "language": "en" },
+      { "alias": "toothpaste", "language": "en" },
+      { "alias": "dant manjan paste", "language": "hinglish" }
+    ]
+  },
+  {
+    "name": "Colgate Toothbrush",
+    "brand": "Colgate",
+    "category": "Personal Care",
+    "subcategory": "Oral Care",
+    "variant": "Zig Zag Soft",
+    "selling_price": "25.00",
+    "selling_unit": "pc",
+    "aliases": [
+      { "alias": "toothbrush", "language": "en" },
+      { "alias": "brush", "language": "en" }
+    ]
+  },
+  {
+    "name": "Nirma Beauty Soap",
+    "brand": "Nirma",
+    "category": "Personal Care",
+    "subcategory": "Soap",
+    "variant": "75g",
+    "selling_price": "12.00",
+    "selling_unit": "pc",
+    "aliases": [
+      { "alias": "nirma sabun", "language": "hinglish" },
+      { "alias": "nirma soap", "language": "en" }
+    ]
+  },
+  {
+    "name": "Ghadi Detergent",
+    "brand": "Ghadi",
+    "category": "Detergents",
+    "subcategory": "Detergent",
+    "variant": "1kg",
+    "selling_price": "68.00",
+    "selling_unit": "pc",
+    "aliases": [
+      { "alias": "ghadi", "language": "hi" },
+      { "alias": "ghadi powder", "language": "hinglish" }
+    ]
+  },
+  {
+    "name": "Onion",
+    "brand": "",
+    "category": "Vegetables",
+    "subcategory": "Fresh",
+    "variant": "Local",
+    "selling_price": "30.00",
+    "selling_unit": "kg",
+    "aliases": [
+      { "alias": "pyaz", "language": "hi" },
+      { "alias": "pyaaz", "language": "hinglish" },
+      { "alias": "onion", "language": "en" }
+    ]
+  },
+  {
+    "name": "Potato",
+    "brand": "",
+    "category": "Vegetables",
+    "subcategory": "Fresh",
+    "variant": "Local",
+    "selling_price": "25.00",
+    "selling_unit": "kg",
+    "aliases": [
+      { "alias": "aloo", "language": "hi" },
+      { "alias": "alu", "language": "hinglish" },
+      { "alias": "potato", "language": "en" }
+    ]
+  },
+  {
+    "name": "Tomato",
+    "brand": "",
+    "category": "Vegetables",
+    "subcategory": "Fresh",
+    "variant": "Local",
+    "selling_price": "40.00",
+    "selling_unit": "kg",
+    "aliases": [
+      { "alias": "tamatar", "language": "hi" },
+      { "alias": "tomato", "language": "en" }
+    ]
+  },
+  {
+    "name": "Green Chilli",
+    "brand": "",
+    "category": "Vegetables",
+    "subcategory": "Fresh",
+    "variant": "Local",
+    "selling_price": "60.00",
+    "selling_unit": "kg",
+    "aliases": [
+      { "alias": "hari mirch", "language": "hi" },
+      { "alias": "mirchi", "language": "hi" }
+    ]
+  },
+  {
+    "name": "Lemon",
+    "brand": "",
+    "category": "Vegetables",
+    "subcategory": "Fresh",
+    "variant": "Loose",
+    "selling_price": "5.00",
+    "selling_unit": "pc",
+    "aliases": [
+      { "alias": "nimbu", "language": "hi" },
+      { "alias": "lemon", "language": "en" }
+    ]
+  },
+  {
+    "name": "Coriander Leaves",
+    "brand": "",
+    "category": "Vegetables",
+    "subcategory": "Fresh",
+    "variant": "Bunch",
+    "selling_price": "10.00",
+    "selling_unit": "pc",
+    "aliases": [
+      { "alias": "dhaniya patta", "language": "hi" },
+      { "alias": "hara dhania", "language": "hinglish" }
+    ]
+  },
+  {
+    "name": "Bananas",
+    "brand": "",
+    "category": "Fruits",
+    "subcategory": "Fresh",
+    "variant": "Robusta Dozen rate each",
+    "selling_price": "5.00",
+    "selling_unit": "pc",
+    "aliases": [
+      { "alias": "kela", "language": "hi" },
+      { "alias": "kele", "language": "hi" },
+      { "alias": "banana", "language": "en" }
+    ]
+  },
+  {
+    "name": "Apples",
+    "brand": "",
+    "category": "Fruits",
+    "subcategory": "Fresh",
+    "variant": "Shimla",
+    "selling_price": "180.00",
+    "selling_unit": "kg",
+    "aliases": [
+      { "alias": "seb", "language": "hi" },
+      { "alias": "apple", "language": "en" }
+    ]
+  },
+  {
+    "name": "Coca Cola",
+    "brand": "Coca Cola",
+    "category": "Beverages",
+    "subcategory": "Soft Drink",
+    "variant": "750ml PET",
+    "selling_price": "40.00",
+    "selling_unit": "pc",
+    "aliases": [
+      { "alias": "coke", "language": "en" },
+      { "alias": "cola", "language": "en" },
+      { "alias": "coca cola", "language": "en" }
+    ]
+  },
+  {
+    "name": "Thums Up",
+    "brand": "Thums Up",
+    "category": "Beverages",
+    "subcategory": "Soft Drink",
+    "variant": "750ml PET",
+    "selling_price": "40.00",
+    "selling_unit": "pc",
+    "aliases": [
+      { "alias": "thums up", "language": "en" },
+      { "alias": "thumsup", "language": "en" }
+    ]
+  },
+  {
+    "name": "Sprite",
+    "brand": "Sprite",
+    "category": "Beverages",
+    "subcategory": "Soft Drink",
+    "variant": "750ml PET",
+    "selling_price": "40.00",
+    "selling_unit": "pc",
+    "aliases": [
+      { "alias": "sprite", "language": "en" },
+      { "alias": "lemon soda", "language": "en" }
+    ]
+  },
+  {
+    "name": "Bisleri Water",
+    "brand": "Bisleri",
+    "category": "Beverages",
+    "subcategory": "Water",
+    "variant": "1L",
+    "selling_price": "20.00",
+    "selling_unit": "pc",
+    "aliases": [
+      { "alias": "bisleri", "language": "en" },
+      { "alias": "mineral water", "language": "en" },
+      { "alias": "paani bottle", "language": "hinglish" }
+    ]
+  },
+  {
+    "name": "Real Juice",
+    "brand": "Real",
+    "category": "Beverages",
+    "subcategory": "Juice",
+    "variant": "Mixed Fruit 1L",
+    "selling_price": "110.00",
+    "selling_unit": "pc",
+    "aliases": [
+      { "alias": "real juice", "language": "en" },
+      { "alias": "mixed fruit juice", "language": "en" }
+    ]
+  },
+  {
+    "name": "Ketchup",
+    "brand": "Kissan",
+    "category": "Condiments",
+    "subcategory": "Sauce",
+    "variant": "Tomato 500g",
+    "selling_price": "95.00",
+    "selling_unit": "pc",
+    "aliases": [
+      { "alias": "ketchup", "language": "en" },
+      { "alias": "tomato sauce", "language": "en" },
+      { "alias": "kissan sauce", "language": "hinglish" }
+    ]
+  },
+  {
+    "name": "Pickle",
+    "brand": "Mother's Recipe",
+    "category": "Condiments",
+    "subcategory": "Pickle",
+    "variant": "Mango 400g",
+    "selling_price": "120.00",
+    "selling_unit": "pc",
+    "aliases": [
+      { "alias": "achar", "language": "hi" },
+      { "alias": "aam ka achar", "language": "hi" },
+      { "alias": "mango pickle", "language": "en" }
+    ]
+  },
+  {
+    "name": "Jam",
+    "brand": "Kissan",
+    "category": "Condiments",
+    "subcategory": "Spread",
+    "variant": "Mixed Fruit 500g",
+    "selling_price": "145.00",
+    "selling_unit": "pc",
+    "aliases": [
+      { "alias": "jam", "language": "en" },
+      { "alias": "kissan jam", "language": "en" }
+    ]
+  },
+  {
+    "name": "Honey",
+    "brand": "Dabur",
+    "category": "Condiments",
+    "subcategory": "Sweetener",
+    "variant": "250g",
+    "selling_price": "140.00",
+    "selling_unit": "pc",
+    "aliases": [
+      { "alias": "shahad", "language": "hi" },
+      { "alias": "honey", "language": "en" },
+      { "alias": "dabur honey", "language": "en" }
+    ]
+  },
+  {
+    "name": "Cashew",
+    "brand": "",
+    "category": "Dry Fruits",
+    "subcategory": "Nuts",
+    "variant": "W320 Loose",
+    "selling_price": "850.00",
+    "selling_unit": "kg",
+    "aliases": [
+      { "alias": "kaju", "language": "hi" },
+      { "alias": "cashew", "language": "en" }
+    ]
+  },
+  {
+    "name": "Almonds",
+    "brand": "",
+    "category": "Dry Fruits",
+    "subcategory": "Nuts",
+    "variant": "California",
+    "selling_price": "780.00",
+    "selling_unit": "kg",
+    "aliases": [
+      { "alias": "badam", "language": "hi" },
+      { "alias": "almond", "language": "en" }
+    ]
+  },
+  {
+    "name": "Raisins",
+    "brand": "",
+    "category": "Dry Fruits",
+    "subcategory": "Nuts",
+    "variant": "Black Loose",
+    "selling_price": "320.00",
+    "selling_unit": "kg",
+    "aliases": [
+      { "alias": "kishmish", "language": "hi" },
+      { "alias": "raisin", "language": "en" }
+    ]
+  },
+  {
+    "name": "Agarbatti",
+    "brand": "Cycle",
+    "category": "Household",
+    "subcategory": "Puja",
+    "variant": "Three In One",
+    "selling_price": "35.00",
+    "selling_unit": "packet",
+    "aliases": [
+      { "alias": "agarbatti", "language": "hi" },
+      { "alias": "incense", "language": "en" },
+      { "alias": "agarbatti stick", "language": "hinglish" }
+    ]
+  },
+  {
+    "name": "Matchbox",
+    "brand": "Homelites",
+    "category": "Household",
+    "subcategory": "Utility",
+    "variant": "Standard",
+    "selling_price": "2.00",
+    "selling_unit": "pc",
+    "aliases": [
+      { "alias": "matchbox", "language": "en" },
+      { "alias": "diya salai", "language": "hi" },
+      { "alias": "matches", "language": "en" }
+    ]
+  },
+  {
+    "name": "Candle",
+    "brand": "",
+    "category": "Household",
+    "subcategory": "Utility",
+    "variant": "White Pack of 6",
+    "selling_price": "30.00",
+    "selling_unit": "packet",
+    "aliases": [
+      { "alias": "candle", "language": "en" },
+      { "alias": "mombatti", "language": "hi" }
+    ]
+  },
+  {
+    "name": "Notebook",
+    "brand": "Classmate",
+    "category": "Stationery",
+    "subcategory": "Books",
+    "variant": "172 Pages Single Line",
+    "selling_price": "50.00",
+    "selling_unit": "pc",
+    "aliases": [
+      { "alias": "copy", "language": "en" },
+      { "alias": "notebook", "language": "en" },
+      { "alias": "classmate copy", "language": "hinglish" }
+    ]
+  }
+]

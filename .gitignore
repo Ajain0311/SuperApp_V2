@@ -25,3 +25,6 @@ next-env.d.ts
 *.tsbuildinfo
 /supabase/.temp/
 /supabase/.branches/
+# Generated seed helpers / reports (local UAT)
+scripts/_seed-catalogue-playwright-runner.mjs
+tests/fixtures/*.seed-report.json
