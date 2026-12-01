@@ -66,7 +66,8 @@ function normalizeRetailToken(token: string, nextLower: string | undefined): str
     return retailNumberWordValues[lower];
   }
   const groceryMap: Record<string, string> = {
-    doodh: "milk", dudh: "milk", chawal: "rice", chaawal: "rice",
+    doodh: "milk", dudh: "milk",
+    chawal: "rice", chaawal: "rice", chaval: "rice", chavel: "rice",
     cheeni: "sugar", chini: "sugar", shakkar: "sugar",
     namak: "salt", sabun: "soap", saabun: "soap", tel: "oil",
     chai: "tea",
@@ -79,6 +80,7 @@ function normalizeRetailToken(token: string, nextLower: string | undefined): str
     gram: "g", grams: "g", gm: "g",
     litre: "l", liter: "l", litres: "l", liters: "l",
     rupaye: "rupees", rupay: "rupees", rupaiye: "rupees", rupaya: "rupees", rupiya: "rupees", rupiye: "rupees",
+    rs: "rupees", inr: "rupees",
   };
   return groceryMap[lower] ?? token;
 }
@@ -115,7 +117,13 @@ export function normalizeTextToIndianEnglish(raw: string): string {
     )
     .replace(/\b(ek|do|teen|char|chaar|paanch|panch|das)\s+(?:hazar|hazaar)\b/gi, (_, n: string) =>
       String(Number(retailNumberWordValues[n.toLowerCase()] ?? "1") * 1000),
-    );
+    )
+    // Compact spoken sizes: 1kg / 500g / 2l → spaced tokens for quantity parsers
+    .replace(/\b(\d+(?:\.\d{1,3})?)\s*(kg|kilo|kilos|kilogram|kilograms|g|gm|gram|grams|ml|l|litre|liter|litres|liters)\b/gi, "$1 $2")
+    // Shop give/take tail: "chaval do", "de do", "dedo"
+    .replace(/\b(?:de\s+do|dedo|de\s+dena|dena|dijiye|dijiye|do|lo|le\s+lo)\s*$/gi, " ")
+    .replace(/\s+/g, " ")
+    .trim();
 
   text = normalizeRetailPhrases(text);
 

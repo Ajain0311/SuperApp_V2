@@ -67,13 +67,21 @@ function resolveUnit(token: string | undefined): VoiceQuantityUnit | null {
   return unitAliases[normalizeToken(token)] ?? null;
 }
 
+/** Expand compact sizes (1kg, 500g, 2l) into separate amount/unit tokens. */
+function expandCompactQuantityTokens(raw: string): string {
+  return raw
+    .normalize("NFKC")
+    .toLowerCase()
+    .replace(/\b(\d+(?:\.\d{1,3})?)(kg|kilo|kilos|kilogram|kilograms|g|gm|gram|grams|ml|l|litre|liter|litres|liters)\b/gi, "$1 $2");
+}
+
 /**
  * Parse colloquial quantity phrases from speech tokens.
  * Examples: aadha kilo → 0.5 kg; paav kilo → 0.25 kg; dedh kilo → 1.5 kg;
- * sau gram → 100 g; do pouch → 2 pouch.
+ * sau gram → 100 g; do pouch → 2 pouch; 1kg → 1 kg.
  */
 export function parseSpokenQuantity(raw: string): ParsedSpokenQuantity | null {
-  const tokens = raw.normalize("NFKC").toLowerCase().split(/\s+/).filter(Boolean).map(normalizeToken);
+  const tokens = expandCompactQuantityTokens(raw).split(/\s+/).filter(Boolean).map(normalizeToken);
   if (!tokens.length) return null;
 
   for (let i = 0; i < tokens.length; i++) {
@@ -116,30 +124,51 @@ export function normalizeQuantityToSellingUnit(
   return unit === smaller && milliunits % 1000 === 0 ? String(milliunits / 1_000_000) : "";
 }
 
+const priceMarker = "wala|wale|wali|vale|vala|ka|ki|ke";
+const amountWord =
+  "aadha|adha|half|paav|pav|pau|dedh|dhai|sawa|ek|one|do|two|teen|three|char|chaar|four|paanch|panch|five|chhe|chhah|six|saat|seven|aath|eight|nau|nine|das|ten|bees|tees|chalis|chaalis|pachas|pachaas|saath|sattar|assi|nabbe|sau|hundred|seventy|eighty|ninety|sixty|fifty|forty|thirty|twenty";
+
 /**
- * Extract spoken price-identity hints ("70 wala", "10 wale", "10 wali").
+ * Extract spoken price-identity hints ("70 wala", "70 vale", "70 ka", "70 rs wala").
  * These identify catalogue variants; they never override selling_price.
  */
 export function extractPriceIdentity(raw: string): string | null {
-  const text = raw.normalize("NFKC").toLowerCase();
-  const numeric = text.match(/\b(\d{1,7}(?:\.\d{1,2})?)\s*(?:wala|wale|wali|vale|vala)\b/);
+  const text = expandCompactQuantityTokens(raw);
+  // 70 wala / 70 vale / 70 ka / 70 rs wala / 70 rupaye wali
+  const numeric = text.match(
+    new RegExp(`\\b(\\d{1,7}(?:\\.\\d{1,2})?)\\s*(?:(?:rs|rupees?|rupaye|rupay|rupaiye|rupaya|rupiya|rupiye)\\s*)?(?:${priceMarker})\\b`),
+  );
   if (numeric) return numeric[1];
 
   const tokens = text.split(/\s+/).filter(Boolean).map(normalizeToken);
   for (let i = 0; i < tokens.length - 1; i++) {
     const amount = numberWords[tokens[i]];
     if (!amount || !/^\d+(?:\.\d{1,2})?$/.test(amount)) continue;
-    if (/^(wala|wale|wali|vale|vala)$/.test(tokens[i + 1])) return amount;
+    let j = i + 1;
+    if (/^(rs|rupees?|rupaye|rupay|rupaiye|rupaya|rupiya|rupiye)$/.test(tokens[j])) j += 1;
+    if (j < tokens.length && new RegExp(`^(?:${priceMarker})$`).test(tokens[j])) return amount;
   }
   return null;
 }
 
 /** Strip quantity and price-identity phrases so remaining tokens can match product names. */
 export function stripQuantityAndPriceIdentity(raw: string): string {
-  return raw
-    .normalize("NFKC")
-    .replace(/\b(\d{1,7}(?:\.\d{1,2})?|aadha|adha|half|paav|pav|pau|dedh|dhai|sawa|ek|one|do|two|teen|three|char|chaar|four|paanch|panch|five|chhe|chhah|six|saat|seven|aath|eight|nau|nine|das|ten|sau|hundred)\s*(wala|wale|wali|vale|vala)\b/gi, " ")
-    .replace(/\b(\d{1,12}(?:\.\d{1,3})?|aadha|adha|half|paav|pav|pau|dedh|dhai|sawa|ek|one|do|two|teen|three|char|chaar|four|paanch|panch|five|chhe|six|saat|seven|aath|eight|nau|nine|das|ten|sau|hundred)\s+(kg|kilo|kilos|kilogram|kilograms|g|gm|gram|grams|l|litre|liter|litres|liters|ml|pc|pcs|piece|pieces|pack|packs|pouch|pouches|packet|packets|box|boxes|bottle|bottles)\b/gi, " ")
+  return expandCompactQuantityTokens(raw)
+    .replace(
+      new RegExp(
+        `\\b(\\d{1,7}(?:\\.\\d{1,2})?|${amountWord})\\s*(?:(?:rs|rupees?|rupaye|rupay|rupaiye|rupaya|rupiya|rupiye)\\s*)?(?:${priceMarker})\\b`,
+        "gi",
+      ),
+      " ",
+    )
+    .replace(
+      new RegExp(
+        `\\b(\\d{1,12}(?:\\.\\d{1,3})?|${amountWord})\\s+(kg|kilo|kilos|kilogram|kilograms|g|gm|gram|grams|l|litre|liter|litres|liters|ml|pc|pcs|piece|pieces|pack|packs|pouch|pouches|packet|packets|box|boxes|bottle|bottles)\\b`,
+        "gi",
+      ),
+      " ",
+    )
+    .replace(/\b(?:rs|rupees|rupaye|rupay|rupaiye|rupaya|rupiya|rupiye)\b/gi, " ")
     .replace(/\s+/g, " ")
     .trim();
 }

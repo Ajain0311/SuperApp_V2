@@ -31,6 +31,13 @@ assert.deepEqual(parseSpokenQuantity("100 gram mix dal"), { quantity: "100", uni
 assert.deepEqual(parseSpokenQuantity("do pouch Surf Excel"), { quantity: "2", unit: "pouch" });
 assert.deepEqual(parseSpokenQuantity("teen packet"), { quantity: "3", unit: "packet" });
 assert.deepEqual(parseSpokenQuantity("char piece"), { quantity: "4", unit: "pc" });
+assert.deepEqual(parseSpokenQuantity("1kg chaval"), { quantity: "1", unit: "kg" });
+assert.deepEqual(parseSpokenQuantity("70 vale 1kg rice"), { quantity: "1", unit: "kg" });
+
+assert.equal(extractPriceIdentity("70 vale 1kg chaval do"), "70");
+assert.equal(extractPriceIdentity("70 ka chawal"), "70");
+assert.equal(extractPriceIdentity("70 rs wala rice"), "70");
+assert.equal(extractPriceIdentity("sattar wala chaval"), "70");
 
 assert.equal(normalizeQuantityToSellingUnit("100", "g", "kg"), "0.1");
 assert.equal(normalizeQuantityToSellingUnit("0.5", "kg", "kg"), "0.5");

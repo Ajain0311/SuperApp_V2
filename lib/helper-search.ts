@@ -106,7 +106,8 @@ const commandStopWords = new Set([
   "ke", "ka", "ki", "ko", "aur", "chahiye", "dena", "de", "karo", "hatao", "nikalo",
   "wala", "wale", "wali", "vale", "vala",
   "mujhe", "mujhko", "hame", "hume", "humein", "hamko", "yeh", "ye", "woh", "wo",
-  "le", "lo", "doon", "dijiye", "dijiye", "pack", "karna", "kar",
+  "le", "lo", "doon", "dijiye", "dedo", "dena", "pack", "karna", "kar",
+  "rs", "rupees", "rupaye", "rupay",
 ]);
 
 function toRequestedUnit(unit: VoiceQuantityUnit): "pc" | "kg" | "g" | "l" | "ml" | "pouch" | "packet" {

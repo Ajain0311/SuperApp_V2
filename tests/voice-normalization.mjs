@@ -21,6 +21,8 @@ assert.equal(normalizeTextToIndianEnglish("gud day biskit 5 packet"), "good day 
 assert.equal(normalizeTextToIndianEnglish("gudday biskoot"), "good day biscuit");
 assert.equal(normalizeTextToIndianEnglish("parleji teen packet"), "parle g 3 packets");
 assert.equal(normalizeTextToIndianEnglish("britania maggie"), "britannia maggi");
+assert.equal(normalizeTextToIndianEnglish("70 vale 1kg chaval do"), "70 vale 1 kg rice");
+assert.equal(normalizeTextToIndianEnglish("70 ka chawal 1kg"), "70 ka rice 1 kg");
 // Bare jaggery speech must stay "gud" (not rewritten to good day)
 assert.match(normalizeTextToIndianEnglish("gud 1 kg"), /\bgud\b/i);
 assert.doesNotMatch(normalizeTextToIndianEnglish("gud 1 kg"), /good day/i);
