@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useRef, useState } from "react";
-import { VoiceRecorder } from "@/components/voice-recorder";
+import { VoiceRecorder, type FinalSegmentResult } from "@/components/voice-recorder";
 import { audioExtension, productLabel, readVoiceResponse, type Candidate, type VoicePreview } from "@/components/inventory-model";
 import { Card } from "@/components/ui/card";
 import { formatInr } from "@/lib/billing-money";
@@ -82,23 +82,32 @@ export function HelperVoicePreview({ onApply, offline = false, onManual, catalog
     return (fresh ?? candidate) as VoiceOrderProduct;
   };
 
-  /** Auto-add only unambiguous finalized phrases; never interim. */
-  function handleFinalSegment(raw: string) {
-    if (offline || !catalogue || preview || recognizing) return;
+  /**
+   * Fast path: finalized speech only → local match → add → mic stops (no Groq wait).
+   * Unique top match, or price-identity phrase ("70 wala") with top hits → auto-add first.
+   * Ambiguous without price hint → stop mic and show pick list.
+   */
+  function handleFinalSegment(raw: string): FinalSegmentResult {
+    if (offline || !catalogue || preview || recognizing) return "stop";
     const key = raw.trim().toLowerCase();
-    if (!key) return;
+    if (!key) return "stop";
     const now = Date.now();
     const previous = lastAutoCommitRef.current;
-    // Suppress duplicate final events within 1.5s; intentional re-speak after a pause still adds.
-    if (previous && previous.key === key && now - previous.at < 1500) return;
+    if (previous && previous.key === key && now - previous.at < 1200) return "stop";
 
     const suggestion = liveCatalogueSuggestions(catalogue, raw);
-    if (!suggestion.query && !suggestion.priceIdentity) return;
+    if (!suggestion.query && !suggestion.priceIdentity) {
+      setLiveTranscript(raw);
+      return "stop";
+    }
 
     const best = localBestMatches(catalogue, suggestion.query, suggestion.priceIdentity);
-    if (best.length !== 1) {
+    const canAuto =
+      best.length === 1 || (best.length > 1 && !!suggestion.priceIdentity);
+    if (!canAuto || !best[0]) {
       setLiveTranscript(raw);
-      return;
+      setNotice("Pick the right item from the list, then tap Add.");
+      return "stop";
     }
 
     const product = liveProduct(best[0]);
@@ -108,7 +117,7 @@ export function HelperVoicePreview({ onApply, offline = false, onManual, catalog
     const addQty = heardQty || "1";
     if (!addQty) {
       setLiveTranscript(raw);
-      return;
+      return "stop";
     }
 
     lastAutoCommitRef.current = { key, at: now };
@@ -116,11 +125,12 @@ export function HelperVoicePreview({ onApply, offline = false, onManual, catalog
     if (result) {
       setError(result);
       setLiveTranscript(raw);
-      return;
+      return "stop";
     }
     setError("");
-    setNotice(`Added ${productLabel(product)} (${addQty} ${product.selling_unit}). Keep speaking or Stop.`);
+    setNotice(`Added ${productLabel(product)} (${addQty} ${product.selling_unit}). Tap mic for next item.`);
     setLiveTranscript("");
+    return "stop";
   }
   const wrongMode = !!preview?.extraction.spoken_mode && preview.extraction.spoken_mode !== "CREATE_ORDER";
   const chosen = corrections.filter((item) => !item.skipped);
@@ -275,7 +285,7 @@ export function HelperVoicePreview({ onApply, offline = false, onManual, catalog
       <div className="space-y-1">
         <h2 className="text-lg font-semibold">Speak items</h2>
         <p className="text-sm text-muted-foreground">
-          One tap — speak with pauses: “70 wale chawal aadha kilo” … “mix dal sau gram”. Clear matches add automatically.
+          Tap mic → say one item (e.g. “70 wale chawal aadha kilo”) → mic stops → item adds. Repeat for next item → Bill.
         </p>
       </div>
       {offline && <p className="text-sm text-muted-foreground">Reconnect to use voice billing.</p>}

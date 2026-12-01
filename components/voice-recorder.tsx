@@ -25,8 +25,11 @@ type SpeechRecognitionWindow = Window & {
   webkitSpeechRecognition?: new () => BrowserSpeechRecognition;
 };
 
-/** Soft cap for multi-item continuous billing sessions (worker can Stop earlier). */
-const maxSeconds = 180;
+/** Final-segment handler result for quick billing. */
+export type FinalSegmentResult = "continue" | "stop";
+
+const maxSecondsQuick = 45;
+const maxSecondsDefault = 60;
 let microphoneOwner: AbortController | undefined;
 
 export function VoiceRecorder({
@@ -41,8 +44,11 @@ export function VoiceRecorder({
 }: {
   onAudio: (audio: Blob, signal: AbortSignal) => Promise<void>;
   onLiveTranscript?: (text: string) => void;
-  /** Fired only for finalized browser speech phrases (never interim). */
-  onFinalSegment?: (text: string) => void;
+  /**
+   * Fired only for finalized browser speech (never interim).
+   * Return "stop" to end the mic immediately and skip slow server STT/extraction.
+   */
+  onFinalSegment?: (text: string) => FinalSegmentResult | void;
   onTranscriptReady?: (transcript: string, fallbackAudio: Blob, signal: AbortSignal) => Promise<void>;
   onReset?: () => void;
   disabled?: boolean;
@@ -60,10 +66,13 @@ export function VoiceRecorder({
   const finalsRef = useRef<string[]>([]);
   const recognitionErrorRef = useRef(false);
   const sessionActiveRef = useRef(false);
+  /** When true, stop without Groq/server processing — local path already handled the utterance. */
+  const localHandledRef = useRef(false);
   const stream = useRef<MediaStream>(null);
   const request = useRef<AbortController>(null);
   const capture = useRef<AbortController>(null);
   const previewUrl = useRef("");
+  const maxSeconds = quick ? maxSecondsQuick : maxSecondsDefault;
 
   useEffect(() => () => {
     sessionActiveRef.current = false;
@@ -80,10 +89,25 @@ export function VoiceRecorder({
     const timer = window.setInterval(() => {
       const elapsed = Math.floor((performance.now() - startedAt) / 1000);
       setSeconds(Math.min(elapsed, maxSeconds));
-      if (elapsed >= maxSeconds && recorder.current?.state === "recording") recorder.current.stop();
+      if (elapsed >= maxSeconds && recorder.current?.state === "recording") {
+        sessionActiveRef.current = false;
+        recorder.current.stop();
+      }
     }, 200);
     return () => window.clearInterval(timer);
-  }, [state]);
+  }, [state, maxSeconds]);
+
+  function finishLocally() {
+    localHandledRef.current = true;
+    sessionActiveRef.current = false;
+    try { recognition.current?.stop(); } catch { /* ignore */ }
+    if (recorder.current?.state === "recording") {
+      setState("stopping");
+      recorder.current.stop();
+    } else {
+      setState("idle");
+    }
+  }
 
   function attachSpeechRecognition(controller: AbortController) {
     if (!onLiveTranscript && !onTranscriptReady && !onFinalSegment) return;
@@ -95,14 +119,15 @@ export function VoiceRecorder({
     }
 
     const startRecognition = () => {
-      if (!sessionActiveRef.current || controller.signal.aborted) return;
+      if (!sessionActiveRef.current || controller.signal.aborted || localHandledRef.current) return;
       try {
         const speech = new Recognition();
-        speech.continuous = true;
+        // Single-utterance mode for quick billing: ends after one phrase → faster add.
+        speech.continuous = !quick;
         speech.interimResults = true;
         speech.lang = "en-IN";
         speech.onresult = (event) => {
-          if (controller.signal.aborted || !sessionActiveRef.current) return;
+          if (controller.signal.aborted || !sessionActiveRef.current || localHandledRef.current) return;
           const finals: string[] = [];
           let interim = "";
           for (let i = 0; i < event.results.length; i++) {
@@ -113,14 +138,17 @@ export function VoiceRecorder({
             else interim = seg;
           }
 
-          // Emit only newly finalized phrases (Android often finalizes per pause).
           if (finals.length > finalsRef.current.length) {
             const fresh = finals.slice(finalsRef.current.length);
             finalsRef.current = finals;
             for (const raw of fresh) {
               const normalized = normalizeTextToIndianEnglish(raw);
               if (!normalized || hasUnsupportedScript(normalized)) continue;
-              onFinalSegment?.(normalized);
+              const action = onFinalSegment?.(normalized) ?? (quick ? "stop" : "continue");
+              if (action === "stop") {
+                finishLocally();
+                return;
+              }
             }
           }
 
@@ -134,8 +162,26 @@ export function VoiceRecorder({
           recognitionErrorRef.current = true;
         };
         speech.onend = () => {
-          // Android Chrome often ends after each utterance even with continuous=true.
-          if (sessionActiveRef.current && !controller.signal.aborted) {
+          if (localHandledRef.current || controller.signal.aborted) return;
+          // Quick mode: one utterance ended — stop mic (even if isFinal was flaky).
+          if (quick) {
+            const text = liveTextRef.current.trim();
+            if (text && onFinalSegment) {
+              const action = onFinalSegment(text) ?? "stop";
+              if (action === "stop") {
+                finishLocally();
+                return;
+              }
+            }
+            if (recorder.current?.state === "recording") {
+              sessionActiveRef.current = false;
+              setState("stopping");
+              recorder.current.stop();
+            }
+            return;
+          }
+          // Non-quick: restart while session stays open (Android pause handling).
+          if (sessionActiveRef.current) {
             window.setTimeout(() => startRecognition(), 120);
           }
         };
@@ -198,6 +244,18 @@ export function VoiceRecorder({
         try { recognition.current?.stop(); } catch { /* ignore */ }
         microphone.getTracks().forEach((track) => track.stop());
         if (controller.signal.aborted) return;
+
+        // Local match already added (or showed pick list) — skip slow Groq/server path.
+        if (localHandledRef.current) {
+          localHandledRef.current = false;
+          setAudio(undefined);
+          if (previewUrl.current) URL.revokeObjectURL(previewUrl.current);
+          previewUrl.current = "";
+          setPreview("");
+          setState("idle");
+          return;
+        }
+
         const recording = new Blob(chunks, { type: current.mimeType || chunks[0]?.type || "audio/webm" });
         if (recording.size > 3.9 * 1024 * 1024) {
           setError("This recording is too large. Record a shorter clip and try again.");
@@ -216,6 +274,7 @@ export function VoiceRecorder({
       };
       current.onerror = () => {
         sessionActiveRef.current = false;
+        localHandledRef.current = false;
         controller.abort();
         try { recognition.current?.abort(); } catch { /* ignore */ }
         microphone.getTracks().forEach((track) => track.stop());
@@ -225,6 +284,7 @@ export function VoiceRecorder({
       liveTextRef.current = "";
       finalsRef.current = [];
       recognitionErrorRef.current = false;
+      localHandledRef.current = false;
       sessionActiveRef.current = true;
       attachSpeechRecognition(controller);
       current.start();
@@ -252,6 +312,7 @@ export function VoiceRecorder({
 
   function cancel() {
     sessionActiveRef.current = false;
+    localHandledRef.current = false;
     capture.current?.abort();
     request.current?.abort();
     try { recognition.current?.abort(); } catch { /* ignore */ }
@@ -307,20 +368,20 @@ export function VoiceRecorder({
             setState("stopping");
             recorder.current?.stop();
           }}>{quick && <Square size={20} aria-hidden="true" />} Stop</button>
-          {quick && <span role="status" className="text-sm font-semibold text-emerald-800">Listening… speak items with pauses</span>}
+          {quick && <span role="status" className="text-sm font-semibold text-emerald-800">Listening… speak then pause</span>}
           <span role="timer" className="tabular-nums text-xs text-muted-foreground">{seconds}s / {maxSeconds}s</span>
         </> : null}
         {state === "idle" && <button type="button" aria-label={compactLabel ?? "Start microphone"} title={compactLabel} className={compactLabel ? "inline-grid size-11 shrink-0 place-items-center rounded-md border border-input text-primary" : recordButton} disabled={disabled} onClick={() => void start()}>
-          {quick && <Mic size={24} aria-hidden="true" />}{!compactLabel && (audio ? "Record again" : "Tap to speak")}
+          {quick && <Mic size={24} aria-hidden="true" />}{!compactLabel && (audio ? "Speak again" : "Tap to speak")}
         </button>}
         {state !== "idle" || audio ? <button type="button" className={button} disabled={disabled && state === "idle"} onClick={cancel}>Cancel</button> : null}
         {state === "idle" && audio && (!quick || error) && <button type="button" className={`${button} bg-primary text-primary-foreground`} disabled={disabled} onClick={() => void transcribe()}>{error ? "Retry transcription" : "Transcribe"}</button>}
         {state === "permission" && <span role="status">Waiting for microphone permission…</span>}
-        {state === "stopping" && <span role="status">Preparing audio…</span>}
-        {state === "processing" && <span role="status">Processing audio…</span>}
+        {state === "stopping" && <span role="status">Adding…</span>}
+        {state === "processing" && <span role="status">Processing…</span>}
       </div>
       {quick && !compactLabel && state === "idle" && !disabled && !audio && !error && (
-        <p className="text-sm text-muted-foreground">One tap — speak all items. Unambiguous matches add automatically.</p>
+        <p className="text-sm text-muted-foreground">Tap mic → speak item → mic stops → item adds. Then Bill.</p>
       )}
       {!compactLabel && audio && preview && <audio controls src={preview} className="max-w-full" aria-label="Recording preview" />}
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
