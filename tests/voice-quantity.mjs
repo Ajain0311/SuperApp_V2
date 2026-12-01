@@ -61,7 +61,7 @@ const searchJs = ts.transpileModule(
 ).outputText;
 globalThis.__normalizeTextToIndianEnglish = fieldMod.normalizeTextToIndianEnglish;
 const searchMod = await loadModule(searchJs);
-const { liveCatalogueSuggestions, assessStock, assessCatalogue } = searchMod;
+const { liveCatalogueSuggestions, assessStock, assessCatalogue, localMatches } = searchMod;
 
 function entry(product, extraText = "") {
   const price = String(product.selling_price);
@@ -80,11 +80,11 @@ const catalogue = [
   entry({
     product_id: "rice70", sku_code: "RICE-70", name: "Rice", brand: "", variant: "Sona Masoori",
     package_size: 1, package_unit: "kg", selling_unit: "kg", selling_price: "70", quantity_on_hand: "0",
-  }),
+  }, "chawal"),
   entry({
     product_id: "rice80", sku_code: "RICE-80", name: "Rice", brand: "", variant: "Basmati",
     package_size: 1, package_unit: "kg", selling_unit: "kg", selling_price: "80", quantity_on_hand: "0",
-  }),
+  }, "chawal"),
   entry({
     product_id: "mixdal", sku_code: "MIX-DAL", name: "Mix Dal", brand: "", variant: "",
     package_size: 1, package_unit: "kg", selling_unit: "kg", selling_price: "100", quantity_on_hand: null,
@@ -93,6 +93,14 @@ const catalogue = [
     product_id: "surf10", sku_code: "SURF-10", name: "Surf Excel", brand: "Surf Excel", variant: "Easy Wash",
     package_size: 1, package_unit: "pouch", selling_unit: "pouch", selling_price: "10", quantity_on_hand: "0",
   }),
+  entry({
+    product_id: "goodday", sku_code: "GOOD-DAY", name: "Good Day", brand: "Britannia", variant: "Butter Cookies",
+    package_size: 1, package_unit: "packet", selling_unit: "packet", selling_price: "35", quantity_on_hand: "0",
+  }, "good day goodday biscuit"),
+  entry({
+    product_id: "marie", sku_code: "MARIE", name: "Marie Gold", brand: "Britannia", variant: "Standard Pack",
+    package_size: 1, package_unit: "packet", selling_unit: "packet", selling_price: "30", quantity_on_hand: "0",
+  }, "marie"),
 ];
 
 const rice70 = liveCatalogueSuggestions(catalogue, "70 wala chawal aadha kilo");
@@ -118,4 +126,14 @@ assert.equal(assessStock(catalogue[0].product, "1", 0).outOfStock, false);
 assert.equal(assessStock(catalogue[0].product, "99", 0).insufficient, false);
 assert.equal(assessCatalogue(catalogue[2].product, "0.1", 0).outOfStock, false);
 
-console.log("Verified colloquial quantity normalization, price-identity matching (rice 70 vs 80, mix dal 100g, Surf Excel pouches), and non-blocking stock assessment.");
+const goodDaySpoken = liveCatalogueSuggestions(catalogue, "good day");
+assert.equal(goodDaySpoken.matches[0].sku_code, "GOOD-DAY");
+assert.equal(goodDaySpoken.matches[0].brand, "Britannia");
+
+const goodDayCompact = localMatches(catalogue, "goodday");
+assert.equal(goodDayCompact[0].sku_code, "GOOD-DAY");
+
+const goodDayBritannia = localMatches(catalogue, "good day britannia");
+assert.equal(goodDayBritannia[0].sku_code, "GOOD-DAY");
+
+console.log("Verified colloquial quantity normalization, price-identity matching (rice 70 vs 80, mix dal 100g, Surf Excel pouches), Good Day fuzzy max-match, and non-blocking stock assessment.");

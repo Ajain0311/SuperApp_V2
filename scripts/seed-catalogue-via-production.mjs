@@ -1,32 +1,43 @@
 /**
- * Seed 100 catalogue products through the live Vercel app session (no local anon key required).
+ * Seed catalogue products through the live Vercel app session (no local anon key required).
  *
  * Usage:
  *   set SEED_OWNER_PASSWORD=...
+ *   node scripts/seed-catalogue-via-production.mjs
+ *   set SEED_FIXTURE=tests/fixtures/rural-store-catalogue-500.json
  *   node scripts/seed-catalogue-via-production.mjs
  *
  * Optional:
  *   SEED_BASE_URL (default https://martproductfortest.vercel.app)
  *   SEED_OWNER_USER (default owner)
+ *   SEED_FIXTURE (default tests/fixtures/general-store-catalogue-100.json)
+ *   SEED_EXPECT_COUNT (optional exact length check; omit to accept any non-empty array)
+ *   SEED_REPORT (optional report path)
  *
  * Never logs passwords. Uses Playwright Chromium once via npx (not added to package.json).
  */
 
 import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync, writeFileSync, mkdirSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, join, basename } from "node:path";
 import { fileURLToPath } from "node:url";
-import { randomUUID } from "node:crypto";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const root = join(__dirname, "..");
-const fixturePath = join(root, "tests", "fixtures", "general-store-catalogue-100.json");
-const reportPath = join(root, "tests", "fixtures", "general-store-catalogue-100.seed-report.json");
+const fixturePath = process.env.SEED_FIXTURE
+  ? (process.env.SEED_FIXTURE.includes(":") || process.env.SEED_FIXTURE.startsWith("/") || process.env.SEED_FIXTURE.startsWith("\\")
+      ? process.env.SEED_FIXTURE
+      : join(root, process.env.SEED_FIXTURE))
+  : join(root, "tests", "fixtures", "general-store-catalogue-100.json");
+const reportPath = process.env.SEED_REPORT
+  ? process.env.SEED_REPORT
+  : join(root, "tests", "fixtures", `${basename(fixturePath, ".json")}.seed-report.json`);
 const runnerPath = join(root, "scripts", "_seed-catalogue-playwright-runner.mjs");
 
 const baseUrl = (process.env.SEED_BASE_URL || "https://martproductfortest.vercel.app").replace(/\/$/, "");
 const user = process.env.SEED_OWNER_USER || "owner";
 const password = process.env.SEED_OWNER_PASSWORD || process.env.STAFF_OWNER_PASSWORD || "";
+const expectCount = process.env.SEED_EXPECT_COUNT ? Number(process.env.SEED_EXPECT_COUNT) : null;
 
 if (!password) {
   console.error("Set SEED_OWNER_PASSWORD (or STAFF_OWNER_PASSWORD).");
@@ -38,8 +49,12 @@ if (!existsSync(fixturePath)) {
 }
 
 const products = JSON.parse(readFileSync(fixturePath, "utf8"));
-if (!Array.isArray(products) || products.length !== 100) {
-  console.error(`Expected 100 products in fixture, got ${Array.isArray(products) ? products.length : typeof products}`);
+if (!Array.isArray(products) || products.length < 1) {
+  console.error(`Fixture must be a non-empty array: ${fixturePath}`);
+  process.exit(1);
+}
+if (expectCount != null && products.length !== expectCount) {
+  console.error(`Expected ${expectCount} products in fixture, got ${products.length}`);
   process.exit(1);
 }
 
