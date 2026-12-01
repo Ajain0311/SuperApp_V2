@@ -99,10 +99,14 @@ const looseUnitWords = new Set([
   "g", "gm", "gram", "grams",
   "l", "litre", "liter", "litres", "liters", "ml",
 ]);
+/** Bare single-letter units are also brand tokens (Parle-G). Only drop them after a quantity. */
+const ambiguousUnitTokens = new Set(["g", "l"]);
 const commandStopWords = new Set([
   "add", "remove", "delete", "please", "give", "want", "need", "of", "the", "a", "an",
   "ke", "ka", "ki", "ko", "aur", "chahiye", "dena", "de", "karo", "hatao", "nikalo",
   "wala", "wale", "wali", "vale", "vala",
+  "mujhe", "mujhko", "hame", "hume", "humein", "hamko", "yeh", "ye", "woh", "wo",
+  "le", "lo", "doon", "dijiye", "dijiye", "pack", "karna", "kar",
 ]);
 
 function toRequestedUnit(unit: VoiceQuantityUnit): "pc" | "kg" | "g" | "l" | "ml" | "pouch" | "packet" {
@@ -138,7 +142,12 @@ export function liveCatalogueSuggestions(entries: CatalogueEntry[], rawSpeech: s
       i++;
       continue;
     }
-    if (packageUnitWords.has(token) || looseUnitWords.has(token) || commandStopWords.has(token)) continue;
+    // Keep bare "g"/"l" for brands like Parle-G; multi-letter units stay noise after qty strip.
+    if (
+      commandStopWords.has(token) ||
+      packageUnitWords.has(token) ||
+      (looseUnitWords.has(token) && !ambiguousUnitTokens.has(token))
+    ) continue;
     if (/^\d+(?:\.\d+)?$/.test(token) && next && looseUnitWords.has(next)) {
       const unitShort = next.startsWith("kg") || next.startsWith("kilo") ? "kg"
         : next.startsWith("ml") ? "ml"

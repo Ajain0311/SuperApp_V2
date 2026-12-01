@@ -11,7 +11,9 @@
     "test:golive": "node tests/go-live-lifecycle.mjs",
     "test:regression": "node tests/regression.mjs",
     "test:voice": "node tests/voice-normalization.mjs",
-    "test": "npm run test:db && npm run test:golive && npm run test:regression && npm run test:voice"
+    "test:voice-qty": "node tests/voice-quantity.mjs",
+    "test:chaos-voice": "node tests/chaos-voice-match.mjs",
+    "test": "npm run test:db && npm run test:golive && npm run test:regression && npm run test:voice && npm run test:voice-qty && npm run test:chaos-voice"
   },
   "type": "module",
   "private": true,

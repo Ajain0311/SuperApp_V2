@@ -140,4 +140,16 @@ assert.equal(goodDayCompact[0].sku_code, "GOOD-DAY");
 const goodDayBritannia = localMatches(catalogue, "good day britannia");
 assert.equal(goodDayBritannia[0].sku_code, "GOOD-DAY");
 
-console.log("Verified colloquial quantity normalization, price-identity matching (rice 70 vs 80, mix dal 100g, Surf Excel pouches), Good Day fuzzy max-match, and non-blocking stock assessment.");
+const gudDayBiskit = liveCatalogueSuggestions(catalogue, "gud day biskit 5 packet");
+assert.equal(gudDayBiskit.matches[0].sku_code, "GOOD-DAY");
+assert.equal(gudDayBiskit.requestedQuantity, "5");
+assert.equal(gudDayBiskit.requestedUnit, "packet");
+
+const gudDayQtyFirst = liveCatalogueSuggestions(catalogue, "5 packet gud day biskit");
+assert.equal(gudDayQtyFirst.matches[0].sku_code, "GOOD-DAY");
+assert.equal(gudDayQtyFirst.requestedQuantity, "5");
+
+const guddayBiskoot = liveCatalogueSuggestions(catalogue, "gudday biskoot");
+assert.equal(guddayBiskoot.matches[0].sku_code, "GOOD-DAY");
+
+console.log("Verified colloquial quantity normalization, price-identity matching (rice 70 vs 80, mix dal 100g, Surf Excel pouches), Good Day fuzzy max-match including gud-day/biskit speech, and non-blocking stock assessment.");

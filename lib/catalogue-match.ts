@@ -23,6 +23,48 @@ function tokensOf(value: string) {
   return normalize(value).split(/\s+/).filter(Boolean);
 }
 
+/** Cheap 1-edit check for short kirana misspellings (good↔gud already handled upstream). */
+function withinOneEdit(a: string, b: string): boolean {
+  if (a === b) return true;
+  const la = a.length;
+  const lb = b.length;
+  if (Math.abs(la - lb) > 1 || Math.min(la, lb) < 4) return false;
+  if (la === lb) {
+    let diff = 0;
+    for (let i = 0; i < la; i++) if (a[i] !== b[i] && ++diff > 1) return false;
+    return diff === 1;
+  }
+  const [shorter, longer] = la < lb ? [a, b] : [b, a];
+  let i = 0;
+  let j = 0;
+  let skipped = false;
+  while (i < shorter.length && j < longer.length) {
+    if (shorter[i] === longer[j]) {
+      i++;
+      j++;
+      continue;
+    }
+    if (skipped) return false;
+    skipped = true;
+    j++;
+  }
+  return true;
+}
+
+/**
+ * Short needles (oil/tel/g) must match whole tokens — never mid-word
+ * (Toilet contains "oil", Parle-G needs bare "g").
+ */
+function hasTokenOrSafeSubstring(haystack: string, needle: string, haystackCompact?: string, needleCompact?: string): boolean {
+  if (!needle) return false;
+  const tokens = tokensOf(haystack);
+  const nCompact = needleCompact ?? compact(needle);
+  if (tokens.includes(needle) || tokens.some((t) => compact(t) === nCompact)) return true;
+  if (needle.length <= 3 || nCompact.length <= 3) return false;
+  const hCompact = haystackCompact ?? compact(haystack);
+  return haystack.includes(needle) || (!!hCompact && !!nCompact && hCompact.includes(nCompact));
+}
+
 export function priceMatchTokens(sellingPrice: string | number | null | undefined): string[] {
   if (sellingPrice == null || sellingPrice === "") return [];
   const raw = String(sellingPrice).trim();
@@ -87,17 +129,32 @@ export function scoreCatalogueProduct(
   if (query) {
     if (identifiers.includes(query) || idCompacts.includes(qCompact)) score += 10_000;
     if (name === query || nameCompact === qCompact) score += 8_000;
-    else if (name.startsWith(query) || nameCompact.startsWith(qCompact)) score += 6_000;
-    else if (name.includes(query) || nameCompact.includes(qCompact) || (nameCompact && qCompact.includes(nameCompact))) {
+    else if (
+      (query.length > 3 && (name.startsWith(query) || nameCompact.startsWith(qCompact))) ||
+      (query.length <= 3 && (tokensOf(name)[0] === query || compact(tokensOf(name)[0] ?? "") === qCompact))
+    ) {
+      score += 6_000;
+    } else if (
+      hasTokenOrSafeSubstring(name, query, nameCompact, qCompact) ||
+      (nameCompact && qCompact.length > 3 && qCompact.includes(nameCompact))
+    ) {
       score += 4_500 + Math.min(500, nameCompact.length);
     }
 
-    if (brand && (brand === query || brandCompact === qCompact || brand.includes(query) || query.includes(brand))) {
+    if (
+      brand && (
+        brand === query || brandCompact === qCompact ||
+        hasTokenOrSafeSubstring(brand, query, brandCompact, qCompact) ||
+        (query.length > 3 && query.includes(brand))
+      )
+    ) {
       score += 1_200;
     }
-    if (variant && (variant.includes(query) || query.includes(variant))) score += 400;
+    if (variant && hasTokenOrSafeSubstring(variant, query, compact(variant), qCompact)) score += 400;
+    else if (variant && query.length > 3 && query.includes(variant)) score += 400;
 
-    if (qCompact && textCompact.includes(qCompact)) score += 2_000;
+    if (qCompact && qCompact.length > 3 && textCompact.includes(qCompact)) score += 2_000;
+    else if (qCompact && qCompact.length <= 3 && tokensOf(text).some((t) => compact(t) === qCompact)) score += 2_000;
 
     let hitWords = 0;
     for (const word of words) {
@@ -107,19 +164,34 @@ export function scoreCatalogueProduct(
         identifiers.some((id) => id === word || compact(id) === wCompact) ||
         name === word || nameCompact === wCompact ||
         tokensOf(name).includes(word) ||
-        nameCompact.includes(wCompact)
+        (wCompact.length > 3 && nameCompact.includes(wCompact))
       ) {
         hitWords += 1;
         score += 900;
-      } else if (brandCompact.includes(wCompact) || tokensOf(brand).includes(word)) {
+      } else if (
+        tokensOf(brand).includes(word) ||
+        (wCompact.length > 3 && brandCompact.includes(wCompact)) ||
+        (wCompact.length <= 3 && tokensOf(brand).some((t) => compact(t) === wCompact))
+      ) {
         hitWords += 1;
         score += 700;
-      } else if (variant.includes(word) || compact(variant).includes(wCompact)) {
+      } else if (
+        tokensOf(variant).includes(word) ||
+        (wCompact.length > 3 && compact(variant).includes(wCompact)) ||
+        (wCompact.length <= 3 && tokensOf(variant).some((t) => compact(t) === wCompact))
+      ) {
         hitWords += 1;
         score += 650;
-      } else if (text.includes(word) || textCompact.includes(wCompact)) {
+      } else if (hasTokenOrSafeSubstring(text, word, textCompact, wCompact)) {
         hitWords += 1;
         score += 300;
+      } else if (
+        tokensOf(name).some((n) => withinOneEdit(wCompact, compact(n))) ||
+        tokensOf(brand).some((n) => withinOneEdit(wCompact, compact(n))) ||
+        tokensOf(variant).some((n) => withinOneEdit(wCompact, compact(n)))
+      ) {
+        hitWords += 1;
+        score += 500;
       }
     }
     if (words.length) score += Math.round((hitWords / words.length) * 1_500);

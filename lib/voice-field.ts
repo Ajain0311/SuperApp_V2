@@ -68,13 +68,39 @@ function normalizeRetailToken(token: string, nextLower: string | undefined): str
   const groceryMap: Record<string, string> = {
     doodh: "milk", dudh: "milk", chawal: "rice", chaawal: "rice",
     cheeni: "sugar", chini: "sugar", shakkar: "sugar",
-    namak: "salt", sabun: "soap", tel: "oil",
+    namak: "salt", sabun: "soap", saabun: "soap", tel: "oil",
+    chai: "tea",
+    biskit: "biscuit", biskoot: "biscuit", biscut: "biscuit", biscuts: "biscuits", biskits: "biscuits",
+    britania: "britannia", britannia: "britannia",
+    maggie: "maggi",
+    colget: "colgate",
+    detol: "dettol",
     kilo: "kg", kilos: "kg", kilogram: "kg", kilograms: "kg",
     gram: "g", grams: "g", gm: "g",
     litre: "l", liter: "l", litres: "l", liters: "l",
     rupaye: "rupees", rupay: "rupees", rupaiye: "rupees", rupaya: "rupees", rupiya: "rupees", rupiye: "rupees",
   };
   return groceryMap[lower] ?? token;
+}
+
+/**
+ * Phrase-level kirana speech fixes before token mapping.
+ * "gud day" must become Good Day brand — bare "gud"/"gur" stays jaggery.
+ */
+function normalizeRetailPhrases(text: string): string {
+  return text
+    .replace(/\b(?:gud|gur)\s*[\s-]?\s*day\b/gi, "good day")
+    .replace(/\bgudday\b/gi, "goodday")
+    .replace(/\bgood\s*day\b/gi, "good day")
+    .replace(/\bparle\s*[\s-]?\s*g\b/gi, "parle g")
+    .replace(/\bparleji\b/gi, "parle g")
+    .replace(/\bthums\s*up\b/gi, "thums up")
+    .replace(/\bthumbsup\b/gi, "thums up")
+    .replace(/\bhide\s*(?:n|and|&)\s*seek\b/gi, "hide and seek")
+    .replace(/\bred\s*label\b/gi, "red label")
+    .replace(/\bclinic\s*plus\b/gi, "clinic plus")
+    .replace(/\bsurf\s*excel\b/gi, "surf excel")
+    .replace(/\bmarie\s*gold\b/gi, "marie gold");
 }
 
 export function normalizeTextToIndianEnglish(raw: string): string {
@@ -90,6 +116,8 @@ export function normalizeTextToIndianEnglish(raw: string): string {
     .replace(/\b(ek|do|teen|char|chaar|paanch|panch|das)\s+(?:hazar|hazaar)\b/gi, (_, n: string) =>
       String(Number(retailNumberWordValues[n.toLowerCase()] ?? "1") * 1000),
     );
+
+  text = normalizeRetailPhrases(text);
 
   const tokens = text.split(" ");
   const mapped: string[] = [];

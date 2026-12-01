@@ -17,6 +17,13 @@ assert.equal(normalizeTextToIndianEnglish("Pachaas rupaye"), "50 rupees");
 assert.equal(normalizeTextToIndianEnglish("Aadha kilo cheeni"), "0.5 kg sugar");
 assert.equal(normalizeTextToIndianEnglish("Samaan alag pack karna"), "Pack items separately");
 assert.equal(normalizeTextToIndianEnglish("Do not pack this"), "Do not pack this");
+assert.equal(normalizeTextToIndianEnglish("gud day biskit 5 packet"), "good day biscuit 5 packets");
+assert.equal(normalizeTextToIndianEnglish("gudday biskoot"), "good day biscuit");
+assert.equal(normalizeTextToIndianEnglish("parleji teen packet"), "parle g 3 packets");
+assert.equal(normalizeTextToIndianEnglish("britania maggie"), "britannia maggi");
+// Bare jaggery speech must stay "gud" (not rewritten to good day)
+assert.match(normalizeTextToIndianEnglish("gud 1 kg"), /\bgud\b/i);
+assert.doesNotMatch(normalizeTextToIndianEnglish("gud 1 kg"), /good day/i);
 
 // 2. Numeric & mobile dictation
 assert.equal(normalizeDictation("Pachaas rupaye", "number"), "50");
