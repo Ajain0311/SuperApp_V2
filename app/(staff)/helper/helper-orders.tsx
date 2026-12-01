@@ -7,7 +7,7 @@ import { Card } from "@/components/ui/card";
 import { FieldMic } from "@/components/field-mic";
 import { isCountableUnit } from "@/components/catalogue/units";
 import { BillingError, formatInr, orderRequest, useOrderUpdates, type UpdateScope } from "@/lib/billing-client";
-import { applyBasketChanges, estimatedTotal, stepQuantity, validQuantity, type BasketItem } from "./basket";
+import { applyBasketChanges, estimatedLineAmount, estimatedTotal, stepQuantity, validQuantity, type BasketItem } from "./basket";
 import { findProducts, readStoreTaxSetting } from "./helper-order-data";
 import { localMatches, syncHelperCatalogue, type CatalogueEntry } from "@/lib/helper-search";
 import { HelperVoicePreview, type VoiceOrderChange, type VoiceOrderProduct } from "./voice-preview";
@@ -446,7 +446,11 @@ export function HelperOrders({ storeId, userId }: { storeId: string; userId: str
                   <div className="min-w-0">
                     <p className="font-medium">{productLabel(product)}</p>
                     <p className="break-words text-sm text-muted-foreground">
-                      {product.sku_code} · {product.selling_price == null ? "—" : formatInr(product.selling_price)} per {product.selling_unit}
+                      {quantity} {product.selling_unit} · {product.selling_price == null ? "—" : formatInr(product.selling_price)}/{product.selling_unit}
+                      {(() => {
+                        const line = estimatedLineAmount(product, quantity);
+                        return line ? ` — ${formatInr(line)}` : "";
+                      })()}
                     </p>
                   </div>
                   {canEdit ? (

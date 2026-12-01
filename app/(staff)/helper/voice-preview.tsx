@@ -1,11 +1,11 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { VoiceRecorder } from "@/components/voice-recorder";
 import { audioExtension, productLabel, readVoiceResponse, type Candidate, type VoicePreview } from "@/components/inventory-model";
 import { Card } from "@/components/ui/card";
 import { formatInr } from "@/lib/billing-money";
-import { liveInventorySuggestions, type CatalogueEntry } from "@/lib/helper-search";
+import { liveCatalogueSuggestions, liveInventorySuggestions, localBestMatches, type CatalogueEntry } from "@/lib/helper-search";
 import { normalizeVoiceOrderQuantity } from "@/lib/voice-order-quantity";
 import { isCountableUnit } from "@/components/catalogue/units";
 import type { voiceOrderAction } from "@/lib/voice-contract";
@@ -66,6 +66,7 @@ export function HelperVoicePreview({ onApply, offline = false, onManual, catalog
   const [notice, setNotice] = useState("");
   const [recognizing, setRecognizing] = useState(false);
   const [recordingId, setRecordingId] = useState(0);
+  const lastAutoCommitRef = useRef<{ key: string; at: number } | null>(null);
 
   const catalogueById = useMemo(
     () => new Map((catalogue ?? []).map((entry) => [entry.product.product_id, entry.product])),
@@ -80,6 +81,47 @@ export function HelperVoicePreview({ onApply, offline = false, onManual, catalog
     const fresh = catalogueById.get(candidate.product_id);
     return (fresh ?? candidate) as VoiceOrderProduct;
   };
+
+  /** Auto-add only unambiguous finalized phrases; never interim. */
+  function handleFinalSegment(raw: string) {
+    if (offline || !catalogue || preview || recognizing) return;
+    const key = raw.trim().toLowerCase();
+    if (!key) return;
+    const now = Date.now();
+    const previous = lastAutoCommitRef.current;
+    // Suppress duplicate final events within 1.5s; intentional re-speak after a pause still adds.
+    if (previous && previous.key === key && now - previous.at < 1500) return;
+
+    const suggestion = liveCatalogueSuggestions(catalogue, raw);
+    if (!suggestion.query && !suggestion.priceIdentity) return;
+
+    const best = localBestMatches(catalogue, suggestion.query, suggestion.priceIdentity);
+    if (best.length !== 1) {
+      setLiveTranscript(raw);
+      return;
+    }
+
+    const product = liveProduct(best[0]);
+    const heardQty = suggestion.requestedQuantity
+      ? quantityForUnit(String(suggestion.requestedQuantity), suggestion.requestedUnit, product.selling_unit)
+      : "";
+    const addQty = heardQty || "1";
+    if (!addQty) {
+      setLiveTranscript(raw);
+      return;
+    }
+
+    lastAutoCommitRef.current = { key, at: now };
+    const result = onApply([{ action: "ADD", product, quantity: addQty }]);
+    if (result) {
+      setError(result);
+      setLiveTranscript(raw);
+      return;
+    }
+    setError("");
+    setNotice(`Added ${productLabel(product)} (${addQty} ${product.selling_unit}). Keep speaking or Stop.`);
+    setLiveTranscript("");
+  }
   const wrongMode = !!preview?.extraction.spoken_mode && preview.extraction.spoken_mode !== "CREATE_ORDER";
   const chosen = corrections.filter((item) => !item.skipped);
   const clarificationNeeded = corrections.some((item, index) => {
@@ -99,6 +141,7 @@ export function HelperVoicePreview({ onApply, offline = false, onManual, catalog
     setError("");
     setNotice("");
     setRecognizing(false);
+    lastAutoCommitRef.current = null;
   }
 
   function applyServerPreview(data: OrderPreview) {
@@ -232,7 +275,7 @@ export function HelperVoicePreview({ onApply, offline = false, onManual, catalog
       <div className="space-y-1">
         <h2 className="text-lg font-semibold">Speak items</h2>
         <p className="text-sm text-muted-foreground">
-          Indian English, Hindi or Hinglish — e.g. “aadha kilo 70 wale chawal”, “do pouch Surf Excel”.
+          One tap — speak with pauses: “70 wale chawal aadha kilo” … “mix dal sau gram”. Clear matches add automatically.
         </p>
       </div>
       {offline && <p className="text-sm text-muted-foreground">Reconnect to use voice billing.</p>}
@@ -241,6 +284,7 @@ export function HelperVoicePreview({ onApply, offline = false, onManual, catalog
           key={recordingId}
           onAudio={previewAudio}
           onLiveTranscript={setLiveTranscript}
+          onFinalSegment={handleFinalSegment}
           onTranscriptReady={previewTranscript}
           onReset={clearPreview}
           disabled={offline}

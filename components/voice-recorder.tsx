@@ -4,15 +4,18 @@ import { useEffect, useRef, useState } from "react";
 import { Mic, Square } from "lucide-react";
 import { hasUnsupportedScript, normalizeTextToIndianEnglish } from "@/lib/voice-field";
 
+type BrowserSpeechResult = ArrayLike<{ transcript: string }> & { isFinal?: boolean };
 type BrowserSpeechEvent = {
-  results: ArrayLike<ArrayLike<{ transcript: string }> & { isFinal?: boolean }>;
+  resultIndex: number;
+  results: ArrayLike<BrowserSpeechResult>;
 };
 type BrowserSpeechRecognition = {
   continuous: boolean;
   interimResults: boolean;
   lang: string;
   onresult: ((event: BrowserSpeechEvent) => void) | null;
-  onerror: (() => void) | null;
+  onerror: ((event?: { error?: string }) => void) | null;
+  onend: (() => void) | null;
   start: () => void;
   stop: () => void;
   abort: () => void;
@@ -22,12 +25,24 @@ type SpeechRecognitionWindow = Window & {
   webkitSpeechRecognition?: new () => BrowserSpeechRecognition;
 };
 
-const maxSeconds = 60;
+/** Soft cap for multi-item continuous billing sessions (worker can Stop earlier). */
+const maxSeconds = 180;
 let microphoneOwner: AbortController | undefined;
 
-export function VoiceRecorder({ onAudio, onLiveTranscript, onTranscriptReady, onReset, disabled = false, quick = false, compactLabel }: {
+export function VoiceRecorder({
+  onAudio,
+  onLiveTranscript,
+  onFinalSegment,
+  onTranscriptReady,
+  onReset,
+  disabled = false,
+  quick = false,
+  compactLabel,
+}: {
   onAudio: (audio: Blob, signal: AbortSignal) => Promise<void>;
   onLiveTranscript?: (text: string) => void;
+  /** Fired only for finalized browser speech phrases (never interim). */
+  onFinalSegment?: (text: string) => void;
   onTranscriptReady?: (transcript: string, fallbackAudio: Blob, signal: AbortSignal) => Promise<void>;
   onReset?: () => void;
   disabled?: boolean;
@@ -42,13 +57,16 @@ export function VoiceRecorder({ onAudio, onLiveTranscript, onTranscriptReady, on
   const recorder = useRef<MediaRecorder>(null);
   const recognition = useRef<BrowserSpeechRecognition | null>(null);
   const liveTextRef = useRef("");
+  const finalsRef = useRef<string[]>([]);
   const recognitionErrorRef = useRef(false);
+  const sessionActiveRef = useRef(false);
   const stream = useRef<MediaStream>(null);
   const request = useRef<AbortController>(null);
   const capture = useRef<AbortController>(null);
   const previewUrl = useRef("");
 
   useEffect(() => () => {
+    sessionActiveRef.current = false;
     capture.current?.abort();
     request.current?.abort();
     try { recognition.current?.abort(); } catch { /* ignore */ }
@@ -66,6 +84,70 @@ export function VoiceRecorder({ onAudio, onLiveTranscript, onTranscriptReady, on
     }, 200);
     return () => window.clearInterval(timer);
   }, [state]);
+
+  function attachSpeechRecognition(controller: AbortController) {
+    if (!onLiveTranscript && !onTranscriptReady && !onFinalSegment) return;
+    const w = window as SpeechRecognitionWindow;
+    const Recognition = w.SpeechRecognition ?? w.webkitSpeechRecognition;
+    if (!Recognition) {
+      recognitionErrorRef.current = true;
+      return;
+    }
+
+    const startRecognition = () => {
+      if (!sessionActiveRef.current || controller.signal.aborted) return;
+      try {
+        const speech = new Recognition();
+        speech.continuous = true;
+        speech.interimResults = true;
+        speech.lang = "en-IN";
+        speech.onresult = (event) => {
+          if (controller.signal.aborted || !sessionActiveRef.current) return;
+          const finals: string[] = [];
+          let interim = "";
+          for (let i = 0; i < event.results.length; i++) {
+            const row = event.results[i];
+            const seg = row?.[0]?.transcript?.trim();
+            if (!seg) continue;
+            if (row.isFinal) finals.push(seg);
+            else interim = seg;
+          }
+
+          // Emit only newly finalized phrases (Android often finalizes per pause).
+          if (finals.length > finalsRef.current.length) {
+            const fresh = finals.slice(finalsRef.current.length);
+            finalsRef.current = finals;
+            for (const raw of fresh) {
+              const normalized = normalizeTextToIndianEnglish(raw);
+              if (!normalized || hasUnsupportedScript(normalized)) continue;
+              onFinalSegment?.(normalized);
+            }
+          }
+
+          const display = normalizeTextToIndianEnglish([...finals, interim].filter(Boolean).join(" ").trim());
+          if (display && !hasUnsupportedScript(display)) {
+            liveTextRef.current = display;
+            onLiveTranscript?.(display);
+          }
+        };
+        speech.onerror = () => {
+          recognitionErrorRef.current = true;
+        };
+        speech.onend = () => {
+          // Android Chrome often ends after each utterance even with continuous=true.
+          if (sessionActiveRef.current && !controller.signal.aborted) {
+            window.setTimeout(() => startRecognition(), 120);
+          }
+        };
+        recognition.current = speech;
+        speech.start();
+      } catch {
+        recognitionErrorRef.current = true;
+      }
+    };
+
+    startRecognition();
+  }
 
   async function start() {
     onReset?.();
@@ -111,6 +193,7 @@ export function VoiceRecorder({ onAudio, onLiveTranscript, onTranscriptReady, on
         if (data.size) chunks.push(data);
       };
       current.onstop = () => {
+        sessionActiveRef.current = false;
         release();
         try { recognition.current?.stop(); } catch { /* ignore */ }
         microphone.getTracks().forEach((track) => track.stop());
@@ -132,6 +215,7 @@ export function VoiceRecorder({ onAudio, onLiveTranscript, onTranscriptReady, on
         setState("idle");
       };
       current.onerror = () => {
+        sessionActiveRef.current = false;
         controller.abort();
         try { recognition.current?.abort(); } catch { /* ignore */ }
         microphone.getTracks().forEach((track) => track.stop());
@@ -139,44 +223,14 @@ export function VoiceRecorder({ onAudio, onLiveTranscript, onTranscriptReady, on
         setState("idle");
       };
       liveTextRef.current = "";
+      finalsRef.current = [];
       recognitionErrorRef.current = false;
-      if (onLiveTranscript || onTranscriptReady) {
-        const w = window as SpeechRecognitionWindow;
-        const Recognition = w.SpeechRecognition ?? w.webkitSpeechRecognition;
-        if (Recognition) {
-          try {
-            const speech = new Recognition();
-            speech.continuous = true;
-            speech.interimResults = true;
-            speech.lang = "en-IN";
-            speech.onresult = (event) => {
-              if (controller.signal.aborted) return;
-              const pieces: string[] = [];
-              for (let i = 0; i < event.results.length; i++) {
-                const seg = event.results[i]?.[0]?.transcript;
-                if (seg) pieces.push(seg);
-              }
-              const joined = pieces.join(" ").trim();
-              if (!joined) return;
-              const normalized = normalizeTextToIndianEnglish(joined);
-              if (normalized && !hasUnsupportedScript(normalized)) {
-                liveTextRef.current = normalized;
-                onLiveTranscript?.(normalized);
-              }
-            };
-            speech.onerror = () => {
-              recognitionErrorRef.current = true;
-            };
-            recognition.current = speech;
-            speech.start();
-          } catch {
-            recognitionErrorRef.current = true;
-          }
-        }
-      }
+      sessionActiveRef.current = true;
+      attachSpeechRecognition(controller);
       current.start();
       setState("recording");
     } catch (cause) {
+      sessionActiveRef.current = false;
       release();
       stream.current?.getTracks().forEach((track) => track.stop());
       if (controller.signal.aborted) return;
@@ -197,10 +251,12 @@ export function VoiceRecorder({ onAudio, onLiveTranscript, onTranscriptReady, on
   }
 
   function cancel() {
+    sessionActiveRef.current = false;
     capture.current?.abort();
     request.current?.abort();
     try { recognition.current?.abort(); } catch { /* ignore */ }
     liveTextRef.current = "";
+    finalsRef.current = [];
     if (recorder.current?.state === "recording") recorder.current.stop();
     stream.current?.getTracks().forEach((track) => track.stop());
     setAudio(undefined);
@@ -239,20 +295,23 @@ export function VoiceRecorder({ onAudio, onLiveTranscript, onTranscriptReady, on
   }
 
   const button = "min-h-11 rounded-md border border-border px-4 py-2 text-sm font-semibold disabled:opacity-50";
-  const recordButton = quick ? `${button} inline-flex min-h-14 grow items-center justify-center gap-2 border-primary bg-primary px-5 text-base text-primary-foreground sm:grow-0` : button;
+  const recordButton = quick
+    ? `${button} inline-flex min-h-16 w-full items-center justify-center gap-2 rounded-2xl border-primary bg-primary px-5 text-lg text-primary-foreground sm:w-auto`
+    : button;
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-2">
         {state === "recording" ? <>
           <button type="button" className={recordButton} onClick={() => {
+            sessionActiveRef.current = false;
             setState("stopping");
             recorder.current?.stop();
-          }}>{quick && <Square size={18} aria-hidden="true" />} Stop recording</button>
-          {quick && <span role="status" className="text-sm font-medium">Recording</span>}
-          <span role="timer" className="tabular-nums">{seconds}s / {maxSeconds}s</span>
+          }}>{quick && <Square size={20} aria-hidden="true" />} Stop</button>
+          {quick && <span role="status" className="text-sm font-semibold text-emerald-800">Listening… speak items with pauses</span>}
+          <span role="timer" className="tabular-nums text-xs text-muted-foreground">{seconds}s / {maxSeconds}s</span>
         </> : null}
-        {state === "idle" && <button type="button" aria-label={compactLabel} title={compactLabel} className={compactLabel ? "inline-grid size-11 shrink-0 place-items-center rounded-md border border-input text-primary" : recordButton} disabled={disabled} onClick={() => void start()}>
-          {quick && <Mic size={20} aria-hidden="true" />}{!compactLabel && (audio ? "Record again" : "Start recording")}
+        {state === "idle" && <button type="button" aria-label={compactLabel ?? "Start microphone"} title={compactLabel} className={compactLabel ? "inline-grid size-11 shrink-0 place-items-center rounded-md border border-input text-primary" : recordButton} disabled={disabled} onClick={() => void start()}>
+          {quick && <Mic size={24} aria-hidden="true" />}{!compactLabel && (audio ? "Record again" : "Tap to speak")}
         </button>}
         {state !== "idle" || audio ? <button type="button" className={button} disabled={disabled && state === "idle"} onClick={cancel}>Cancel</button> : null}
         {state === "idle" && audio && (!quick || error) && <button type="button" className={`${button} bg-primary text-primary-foreground`} disabled={disabled} onClick={() => void transcribe()}>{error ? "Retry transcription" : "Transcribe"}</button>}
@@ -260,7 +319,9 @@ export function VoiceRecorder({ onAudio, onLiveTranscript, onTranscriptReady, on
         {state === "stopping" && <span role="status">Preparing audio…</span>}
         {state === "processing" && <span role="status">Processing audio…</span>}
       </div>
-      {quick && !compactLabel && state === "idle" && !disabled && !audio && !error && <p className="text-sm text-muted-foreground">Ready to record</p>}
+      {quick && !compactLabel && state === "idle" && !disabled && !audio && !error && (
+        <p className="text-sm text-muted-foreground">One tap — speak all items. Unambiguous matches add automatically.</p>
+      )}
       {!compactLabel && audio && preview && <audio controls src={preview} className="max-w-full" aria-label="Recording preview" />}
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
     </div>

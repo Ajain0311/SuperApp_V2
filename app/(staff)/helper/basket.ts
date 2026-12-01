@@ -30,15 +30,22 @@ export function stepQuantity(value: string, unit: VoiceOrderProduct["selling_uni
   return validQuantity(formatted, unit) ? formatted : null;
 }
 
+export function estimatedLineAmount(product: VoiceOrderProduct, quantity: string, pricesIncludeTax = true) {
+  if (!validQuantity(quantity, product.selling_unit) || product.selling_price == null) return null;
+  let amount = (scaled(product.selling_price, 2) * scaled(quantity, 3) + BigInt(500)) / BigInt(1000);
+  if (!pricesIncludeTax) {
+    if (product.gst_rate == null) return null;
+    amount += (amount * scaled(product.gst_rate, 2) + BigInt(5000)) / BigInt(10000);
+  }
+  return decimal(amount, 2);
+}
+
 export function estimatedTotal(items: BasketItem[], pricesIncludeTax = true) {
   let cents = BigInt(0);
   for (const { product, quantity } of items) {
-    if (!validQuantity(quantity, product.selling_unit) || product.selling_price == null) return null;
-    const amount = (scaled(product.selling_price, 2) * scaled(quantity, 3) + BigInt(500)) / BigInt(1000);
-    cents += amount;
-    if (pricesIncludeTax) continue;
-    if (product.gst_rate == null) return null;
-    cents += (amount * scaled(product.gst_rate, 2) + BigInt(5000)) / BigInt(10000);
+    const line = estimatedLineAmount(product, quantity, pricesIncludeTax);
+    if (line == null) return null;
+    cents += scaled(line, 2);
   }
   return decimal(cents, 2);
 }

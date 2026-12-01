@@ -14,7 +14,9 @@ Build a single-shop **stock-free, voice-first retail billing PWA** using a confi
 
 ## Current development phase
 
-**Stock-free voice billing pivot** on `main` (starting commit `dc610f8`). Single permanent Vercel project `martproductfortest`, single hosted Supabase project `gtecmwdczbktpzmtyezr` (`ap-northeast-1`). Migration `20261130001000_stock_free_billing.sql` is written and verified in isolated PGlite only — **hosted apply blocked** until operator verifies recoverable backup and supplies `DATABASE_URL` (explicit user choice: local-only until then). `.env.local` absent in this workspace.
+**Ultra-fast minimum-tap voice billing** on stock-free pivot (`main`). Browser Web Speech is primary STT (finalized-segment auto-add + Android `onend` restart); Groq Whisper remains Stop/fallback only. Gboard is manual typing fallback only.
+
+Migration `20261130001000_stock_free_billing.sql` / ops copy `docs/ops/APPLY_STOCK_FREE_BILLING_HOSTED.sql` — **hosted `create_direct_bill` still must be applied via Supabase SQL Editor** (Bill shows `BILLING_NOT_READY` until then). `.env.local` / `DATABASE_URL` absent in this workspace.
 
 Canonical production application URL: `https://martproductfortest.vercel.app/`. Do not test `martappv2.vercel.app`.
 
