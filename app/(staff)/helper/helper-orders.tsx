@@ -343,10 +343,13 @@ export function HelperOrders({ storeId, userId }: { storeId: string; userId: str
     } catch (error) {
       const uncertain = error instanceof BillingError ? error.uncertain : true;
       persist({ ...billRef.current, billKey: key, pending: uncertain });
+      const billingNotReady = error instanceof BillingError && error.code === "BILLING_NOT_READY";
       setStatus({
-        text: uncertain
-          ? "Bill result is unknown. Tap Bill again to retry with the same request."
-          : message(error, "Could not create the bill."),
+        text: billingNotReady
+          ? error.message
+          : uncertain
+            ? "Bill result is unknown. Tap Bill again to retry with the same request."
+            : message(error, "Could not create the bill."),
         error: true,
       });
     } finally {

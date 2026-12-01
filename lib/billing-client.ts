@@ -19,6 +19,8 @@ const messages: Record<string, string> = {
   STAFF_REQUIRED: "Your session expired. Sign in again and retry the pending action.",
   FORBIDDEN: "Your role cannot perform this action.",
   NOT_FOUND: "The order or product is no longer available.",
+  BILLING_NOT_READY:
+    "Billing is not ready on the server yet (create_direct_bill missing). Apply docs/ops/APPLY_STOCK_FREE_BILLING_HOSTED.sql in Supabase SQL Editor, then try Bill again.",
 };
 
 export class BillingError extends Error {
@@ -49,8 +51,11 @@ export async function orderRequest<T>(payload: object): Promise<T> {
     const isJson = response.headers.get("content-type")?.toLowerCase().includes("application/json");
     const result = isJson ? await response.json().catch(() => null) : null;
     if (!response.ok) {
-      const retryable = response.status >= 500 || [401, 408, 429].includes(response.status);
-      throw new BillingError(result?.error?.code ?? "REQUEST_FAILED", retryable);
+      const code = result?.error?.code ?? "REQUEST_FAILED";
+      // 503 BILLING_NOT_READY is definitive — do not ask the worker to blind-retry.
+      const retryable = code !== "BILLING_NOT_READY"
+        && (response.status >= 500 || [401, 408, 429].includes(response.status));
+      throw new BillingError(code, retryable);
     }
     if (!result || !("data" in result)) throw new BillingError("INVALID_RESPONSE", true);
     return result.data as T;

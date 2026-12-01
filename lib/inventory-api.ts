@@ -31,7 +31,18 @@ export function sameOrigin(request: Request) {
   return URL.canParse(origin) && new URL(origin).host === host;
 }
 
-export function databaseFailure(code?: string | null) {
+export function databaseFailure(code?: string | null, message?: string | null) {
+  const detail = `${code ?? ""} ${message ?? ""}`.toLowerCase();
+  // PostgREST / Postgres: RPC not installed on hosted DB yet
+  if (
+    code === "PGRST202" ||
+    code === "42883" ||
+    detail.includes("could not find the function") ||
+    detail.includes("function public.create_direct_bill") ||
+    detail.includes("function create_direct_bill")
+  ) {
+    return failure("BILLING_NOT_READY", 503);
+  }
   if (!code) return failure("DATABASE_ERROR", 500);
   if (code === "42501") return failure("FORBIDDEN", 403);
   if (code === "P0002") return failure("NOT_FOUND", 404);

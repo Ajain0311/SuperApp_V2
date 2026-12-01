@@ -157,5 +157,5 @@ export async function POST(request: Request) {
     if (conflict === "NOT_FOUND") return failure(conflict, 404);
     if (conflict) return failure(conflict, 400);
   }
-  return databaseFailure(result.error.code);
+  return databaseFailure(result.error.code, result.error.message);
 }
