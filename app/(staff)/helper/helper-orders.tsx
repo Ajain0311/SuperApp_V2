@@ -1,24 +1,16 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
-import { Minus, Plus, Search, Mic, Receipt } from "lucide-react";
+import { Minus, Plus, Search, Mic, Printer } from "lucide-react";
 import { productLabel } from "@/components/inventory-model";
 import { Card } from "@/components/ui/card";
 import { FieldMic } from "@/components/field-mic";
 import { isCountableUnit } from "@/components/catalogue/units";
-import { BillingError, formatInr, orderRequest, useOrderUpdates, type UpdateScope } from "@/lib/billing-client";
+import { formatInr, useOrderUpdates, type UpdateScope } from "@/lib/billing-client";
 import { applyBasketChanges, estimatedLineAmount, estimatedTotal, stepQuantity, validQuantity, type BasketItem } from "./basket";
-import { findProducts, readStoreTaxSetting } from "./helper-order-data";
+import { readStoreTaxSetting } from "./helper-order-data";
 import { localMatches, syncHelperCatalogue, type CatalogueEntry } from "@/lib/helper-search";
 import { HelperVoicePreview, type VoiceOrderChange, type VoiceOrderProduct } from "./voice-preview";
-
-type BillResult = {
-  invoice_id: string;
-  order_id: string;
-  subtotal: string;
-  tax_total: string;
-  total: string;
-};
 
 type Bill = {
   localId: string;
@@ -27,11 +19,19 @@ type Bill = {
   pending?: boolean;
 };
 
+type SlipLine = {
+  name: string;
+  quantity: string;
+  unit: string;
+  rate: string;
+  amount: string;
+};
+
 type Success = {
-  invoiceId: string;
+  slipId: string;
+  createdAt: string;
+  lines: SlipLine[];
   total: string;
-  subtotal: string;
-  taxTotal: string;
 };
 
 const primary = "inline-flex min-h-11 items-center justify-center rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground disabled:opacity-50";
@@ -64,8 +64,7 @@ function emptyBill(): Bill {
   return { localId: crypto.randomUUID(), items: [] };
 }
 
-function ManualSearch({ storeId, onApply, offline, catalogue }: {
-  storeId: string;
+function ManualSearch({ onApply, offline, catalogue }: {
   onApply: (changes: VoiceOrderChange[]) => string | undefined;
   offline: boolean;
   catalogue: CatalogueEntry[] | null;
@@ -79,31 +78,34 @@ function ManualSearch({ storeId, onApply, offline, catalogue }: {
 
   const runSearch = useCallback(async (raw: string) => {
     const trimmed = raw.trim();
-    if (offline || !trimmed) return;
+    if (!trimmed) return;
     const seq = ++searchSeq.current;
     setSearching(true);
     setError("");
     setNotice("");
     try {
-      const matches = catalogue && localMatches(catalogue, trimmed);
-      const found = matches?.length ? matches : await findProducts(storeId, trimmed);
-      if (seq === searchSeq.current) setResults(found as VoiceOrderProduct[]);
+      // Search only the store's configured catalogue (loaded once into memory).
+      const found = catalogue ? localMatches(catalogue, trimmed) : [];
+      if (seq === searchSeq.current) {
+        setResults(found as VoiceOrderProduct[]);
+        if (!found.length) setNotice("No matching configured item.");
+      }
     } catch (err) {
-      if (seq === searchSeq.current) setError(message(err, "Could not search the catalogue."));
+      if (seq === searchSeq.current) setError(message(err, "Could not search your items."));
     } finally {
       if (seq === searchSeq.current) setSearching(false);
     }
-  }, [offline, storeId, catalogue]);
+  }, [catalogue]);
 
   useEffect(() => {
     const trimmed = query.trim();
     ++searchSeq.current;
-    if (offline || trimmed.length < 2) return;
+    if (trimmed.length < 2) return;
     const timer = window.setTimeout(() => {
       void runSearch(trimmed);
     }, catalogue && localMatches(catalogue, trimmed).length ? 0 : 250);
     return () => window.clearTimeout(timer);
-  }, [offline, query, runSearch, catalogue]);
+  }, [query, runSearch, catalogue]);
 
   async function search(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -133,9 +135,10 @@ function ManualSearch({ storeId, onApply, offline, catalogue }: {
           }} maxLength={200} type="search" required />
         </label>
         <FieldMic label="product search" disabled={offline} onFill={setQuery} />
-        <button className={secondary} disabled={offline || searching || !query.trim()}>{searching ? "Searching…" : "Search"}</button>
+        <button className={secondary} disabled={searching || !query.trim() || !catalogue}>{searching ? "Searching…" : "Search"}</button>
       </form>
-      {offline && <p className="text-sm text-muted-foreground">Reconnect to search the catalogue.</p>}
+      {!catalogue && <p className="text-sm text-muted-foreground">Loading your configured items…</p>}
+      {offline && <p className="text-sm text-muted-foreground">Offline: searching the items already loaded on this phone.</p>}
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
       {notice && <p role="status" className="text-sm">{notice}</p>}
       {results?.length === 0 && <p className="text-sm">No catalogue matches.</p>}
@@ -305,52 +308,51 @@ export function HelperOrders({ storeId, userId }: { storeId: string; userId: str
     });
   }
 
-  async function createBill() {
+  /** Ephemeral print slip — only configured items; nothing saved to the server. */
+  function createPrintSlip() {
     const current = billRef.current;
     if (!current.items.length || billingLock.current || success) return;
     if (current.items.some(({ product, quantity }) => !validQuantity(quantity, product.selling_unit))) {
       setStatus({ text: "Check quantities. Use whole pieces/pouches/packets or up to three decimal places for loose goods.", error: true });
       return;
     }
-    const key = current.billKey ?? crypto.randomUUID();
+    const total = estimatedTotal(current.items);
+    if (total == null) {
+      setStatus({ text: "Check prices and quantities before printing.", error: true });
+      return;
+    }
+    const lines: SlipLine[] = [];
+    for (const { product, quantity } of current.items) {
+      const amount = estimatedLineAmount(product, quantity);
+      if (amount == null || product.selling_price == null) {
+        setStatus({ text: `Missing price for ${productLabel(product)}.`, error: true });
+        return;
+      }
+      lines.push({
+        name: productLabel(product),
+        quantity,
+        unit: product.selling_unit,
+        rate: String(product.selling_price),
+        amount,
+      });
+    }
     billingLock.current = true;
     setBusy(true);
     setStatus({ text: "", error: false });
-    persist({ ...current, billKey: key, pending: true });
     try {
-      const result = await orderRequest<BillResult>({
-        operation: "CREATE_DIRECT_BILL",
-        key,
-        items: current.items.map(({ product, quantity }) => ({
-          product_id: product.product_id,
-          quantity,
-        })),
-      });
       try {
         localStorage.removeItem(storageKey);
       } catch {
         // ignore
       }
-      billRef.current = { ...current, billKey: key, pending: false, items: [] };
+      const slipId = crypto.randomUUID();
+      billRef.current = { ...current, pending: false, items: [] };
       setBill(billRef.current);
       setSuccess({
-        invoiceId: result.invoice_id,
-        total: result.total,
-        subtotal: result.subtotal,
-        taxTotal: result.tax_total,
-      });
-      setStatus({ text: "Bill created.", error: false });
-    } catch (error) {
-      const uncertain = error instanceof BillingError ? error.uncertain : true;
-      persist({ ...billRef.current, billKey: key, pending: uncertain });
-      const billingNotReady = error instanceof BillingError && error.code === "BILLING_NOT_READY";
-      setStatus({
-        text: billingNotReady
-          ? error.message
-          : uncertain
-            ? "Bill result is unknown. Tap Bill again to retry with the same request."
-            : message(error, "Could not create the bill."),
-        error: true,
+        slipId,
+        createdAt: new Date().toLocaleString("en-IN"),
+        lines,
+        total,
       });
     } finally {
       billingLock.current = false;
@@ -368,17 +370,47 @@ export function HelperOrders({ storeId, userId }: { storeId: string; userId: str
   if (success) {
     return (
       <div className="space-y-5">
-        <Card className="space-y-4 p-5">
-          <h1 className="text-2xl font-semibold text-emerald-950">Bill complete</h1>
-          <p className="text-sm text-muted-foreground">Invoice {success.invoiceId.slice(0, 8).toUpperCase()}</p>
-          <dl className="grid gap-2 text-sm sm:grid-cols-3">
-            <div><dt className="text-muted-foreground">Subtotal</dt><dd className="text-lg font-semibold">{formatInr(success.subtotal)}</dd></div>
-            <div><dt className="text-muted-foreground">Tax</dt><dd className="text-lg font-semibold">{formatInr(success.taxTotal)}</dd></div>
-            <div><dt className="text-muted-foreground">Total</dt><dd className="text-2xl font-bold">{formatInr(success.total)}</dd></div>
-          </dl>
-          <button type="button" className={billButton} onClick={newBill}>
-            <Plus size={22} aria-hidden="true" /> New Bill
-          </button>
+        <Card className="space-y-4 p-5 print:border-0 print:shadow-none">
+          <div className="print:hidden space-y-3">
+            <h1 className="text-2xl font-semibold text-emerald-950">Bill ready</h1>
+            <p className="text-sm text-muted-foreground">Not saved on server — print or share now, then start a new bill.</p>
+            <div className="grid gap-2 sm:grid-cols-2">
+              <button type="button" className={billButton} onClick={() => window.print()}>
+                <Printer size={22} aria-hidden="true" /> Print
+              </button>
+              <button type="button" className={`${primary} min-h-14 w-full text-lg`} onClick={newBill}>
+                <Plus size={22} aria-hidden="true" /> New Bill
+              </button>
+            </div>
+          </div>
+          <div id="print-slip" className="space-y-3 rounded-lg border p-4">
+            <div className="text-center">
+              <p className="text-lg font-bold">Bill</p>
+              <p className="text-xs text-muted-foreground">{success.createdAt}</p>
+              <p className="text-xs text-muted-foreground">#{success.slipId.slice(0, 8).toUpperCase()}</p>
+            </div>
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="border-b text-left">
+                  <th className="py-1 pr-2">Item</th>
+                  <th className="py-1 pr-2">Qty</th>
+                  <th className="py-1 pr-2">Rate</th>
+                  <th className="py-1 text-right">Amt</th>
+                </tr>
+              </thead>
+              <tbody>
+                {success.lines.map((line) => (
+                  <tr key={`${line.name}-${line.quantity}-${line.amount}`} className="border-b border-dashed">
+                    <td className="py-2 pr-2 font-medium">{line.name}</td>
+                    <td className="py-2 pr-2 tabular-nums">{line.quantity} {line.unit}</td>
+                    <td className="py-2 pr-2 tabular-nums">{formatInr(line.rate)}</td>
+                    <td className="py-2 text-right tabular-nums">{formatInr(line.amount)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <p className="text-right text-xl font-bold tabular-nums">Total {formatInr(success.total)}</p>
+          </div>
         </Card>
       </div>
     );
@@ -395,8 +427,11 @@ export function HelperOrders({ storeId, userId }: { storeId: string; userId: str
           <Plus size={18} aria-hidden="true" /> New Bill
         </button>
       </header>
+      <p className="text-sm text-muted-foreground">
+        Only your configured items. Speak or search to add → Print bill (not saved).
+      </p>
       {!online && <p role="status" className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">
-        You’re offline. Reconnect to search, use voice, or create a bill.
+        You’re offline. Voice needs network for speech cleaning; search still works on the loaded item list. Print works offline.
       </p>}
       {storageError && <p role="alert" className="text-sm text-destructive">{storageError}</p>}
       {catalogueStale && online && (
@@ -419,7 +454,7 @@ export function HelperOrders({ storeId, userId }: { storeId: string; userId: str
               catalogue={catalogue} catalogueStale={catalogueStale} basket={items} />
           </div>
           <div hidden={entryMode !== "search"}>
-            <ManualSearch storeId={storeId} onApply={apply} offline={!online} catalogue={catalogue} />
+            <ManualSearch onApply={apply} offline={!online} catalogue={catalogue} />
           </div>
         </div>
       )}
@@ -487,20 +522,20 @@ export function HelperOrders({ storeId, userId }: { storeId: string; userId: str
             </p>
             <p className="text-sm text-muted-foreground">
               {pricesIncludeTax === true
-                ? "Catalogue prices include configured tax."
+                ? "Prices include configured tax."
                 : pricesIncludeTax === false
-                  ? "Catalogue prices exclude tax. Tax is confirmed on the invoice."
-                  : "Final tax is confirmed on the invoice."}
+                  ? "Prices exclude tax (shown as catalogue amount)."
+                  : "Total from your configured item prices."}
             </p>
           </div>
           <button
             type="button"
             className={billButton}
-            disabled={!online || busy || !items.length || catalogueAmount === null}
-            onClick={() => void createBill()}
+            disabled={busy || !items.length || catalogueAmount === null}
+            onClick={createPrintSlip}
           >
-            <Receipt size={22} aria-hidden="true" />
-            {busy ? "Billing…" : bill.pending ? "Retry Bill" : "Bill"}
+            <Printer size={22} aria-hidden="true" />
+            {busy ? "Preparing…" : "Print bill"}
           </button>
         </div>
       </Card>
