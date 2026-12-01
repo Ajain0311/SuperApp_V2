@@ -67,11 +67,26 @@ body {
 }
 
 @media print {
+  /* Hide chrome; only the narrow receipt prints (Smart Bazaar–style 80mm slip). */
+  body * {
+    visibility: hidden !important;
+  }
+
+  #print-invoice,
+  #print-invoice * {
+    visibility: visible !important;
+  }
+
   #print-invoice {
-    border: 0;
-    color: #000;
-    background: #fff;
-    padding: 0;
+    position: absolute;
+    left: 0;
+    top: 0;
+    border: 0 !important;
+    color: #000 !important;
+    background: #fff !important;
+    box-shadow: none !important;
+    padding: 0 !important;
+    margin: 0 !important;
   }
 
   #print-invoice tr {
@@ -79,12 +94,28 @@ body {
   }
 
   body[data-invoice-print="thermal"] #print-invoice {
-    width: 100%;
-    max-width: 74mm;
-    font-size: 10pt;
+    width: 72mm;
+    max-width: 72mm;
+    font-size: 11px;
+    line-height: 1.25;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   }
 
   body[data-invoice-print="thermal"] #print-invoice table {
-    font-size: 8pt;
+    font-size: 10px;
+    width: 100%;
+    border-collapse: collapse;
+  }
+
+  body[data-invoice-print="thermal"] #print-invoice th,
+  body[data-invoice-print="thermal"] #print-invoice td {
+    padding: 2px 0;
+    vertical-align: top;
+  }
+
+  body[data-invoice-print="standard"] #print-invoice {
+    width: 100%;
+    max-width: 180mm;
+    font-size: 11pt;
   }
 }

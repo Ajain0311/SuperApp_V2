@@ -2,6 +2,16 @@
 
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
 import { Minus, Plus, Search, Mic, Printer } from "lucide-react";
+
+function printThermalSlip() {
+  const previous = document.getElementById("invoice-paper-size");
+  const style = previous ?? document.createElement("style");
+  style.id = "invoice-paper-size";
+  style.textContent = "@page { size: auto; margin: 2mm; }";
+  if (!previous) document.head.append(style);
+  document.body.dataset.invoicePrint = "thermal";
+  window.print();
+}
 import { productLabel } from "@/components/inventory-model";
 import { Card } from "@/components/ui/card";
 import { FieldMic } from "@/components/field-mic";
@@ -367,51 +377,67 @@ export function HelperOrders({ storeId, userId }: { storeId: string; userId: str
   const displayedEstimate = estimate ?? catalogueAmount;
   const canEdit = storageReady && !bill.pending && !success && !busy;
 
+  useEffect(() => () => {
+    document.getElementById("invoice-paper-size")?.remove();
+    delete document.body.dataset.invoicePrint;
+  }, []);
+
   if (success) {
     return (
-      <div className="space-y-5">
-        <Card className="space-y-4 p-5 print:border-0 print:shadow-none">
-          <div className="print:hidden space-y-3">
-            <h1 className="text-2xl font-semibold text-emerald-950">Bill ready</h1>
-            <p className="text-sm text-muted-foreground">Not saved on server — print or share now, then start a new bill.</p>
-            <div className="grid gap-2 sm:grid-cols-2">
-              <button type="button" className={billButton} onClick={() => window.print()}>
-                <Printer size={22} aria-hidden="true" /> Print
-              </button>
-              <button type="button" className={`${primary} min-h-14 w-full text-lg`} onClick={newBill}>
-                <Plus size={22} aria-hidden="true" /> New Bill
-              </button>
-            </div>
+      <div className="mx-auto max-w-3xl space-y-5">
+        <div className="print:hidden space-y-3">
+          <h1 className="text-2xl font-semibold text-emerald-950">Bill ready</h1>
+          <p className="text-sm text-muted-foreground">
+            80mm thermal slip (not saved). Print on receipt paper, then New Bill.
+          </p>
+          <div className="grid gap-2 sm:grid-cols-2">
+            <button type="button" className={billButton} onClick={printThermalSlip}>
+              <Printer size={22} aria-hidden="true" /> Print slip
+            </button>
+            <button type="button" className={`${primary} min-h-14 w-full text-lg`} onClick={newBill}>
+              <Plus size={22} aria-hidden="true" /> New Bill
+            </button>
           </div>
-          <div id="print-slip" className="space-y-3 rounded-lg border p-4">
-            <div className="text-center">
-              <p className="text-lg font-bold">Bill</p>
-              <p className="text-xs text-muted-foreground">{success.createdAt}</p>
-              <p className="text-xs text-muted-foreground">#{success.slipId.slice(0, 8).toUpperCase()}</p>
-            </div>
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="border-b text-left">
-                  <th className="py-1 pr-2">Item</th>
-                  <th className="py-1 pr-2">Qty</th>
-                  <th className="py-1 pr-2">Rate</th>
-                  <th className="py-1 text-right">Amt</th>
+        </div>
+
+        {/* Narrow preview + same node used for thermal print */}
+        <article
+          id="print-invoice"
+          className="mx-auto w-full max-w-[72mm] space-y-2 border border-dashed border-border bg-card p-3 font-mono text-[11px] leading-tight text-foreground"
+        >
+          <header className="space-y-0.5 text-center">
+            <p className="text-sm font-bold tracking-wide">BILL</p>
+            <p>{success.createdAt}</p>
+            <p>#{success.slipId.slice(0, 8).toUpperCase()}</p>
+            <p className="border-b border-dashed border-border pb-1">------------------------------</p>
+          </header>
+          <table className="w-full text-left">
+            <thead>
+              <tr className="border-b border-dashed border-border">
+                <th className="w-[42%] font-semibold">Item</th>
+                <th className="w-[18%] font-semibold">Qty</th>
+                <th className="w-[18%] text-right font-semibold">Rate</th>
+                <th className="w-[22%] text-right font-semibold">Amt</th>
+              </tr>
+            </thead>
+            <tbody>
+              {success.lines.map((line) => (
+                <tr key={`${line.name}-${line.quantity}-${line.amount}`} className="border-b border-dotted border-border/80">
+                  <td className="pr-1 break-words">{line.name}</td>
+                  <td className="pr-1 tabular-nums whitespace-nowrap">{line.quantity} {line.unit}</td>
+                  <td className="text-right tabular-nums whitespace-nowrap">{formatInr(line.rate)}</td>
+                  <td className="text-right tabular-nums whitespace-nowrap">{formatInr(line.amount)}</td>
                 </tr>
-              </thead>
-              <tbody>
-                {success.lines.map((line) => (
-                  <tr key={`${line.name}-${line.quantity}-${line.amount}`} className="border-b border-dashed">
-                    <td className="py-2 pr-2 font-medium">{line.name}</td>
-                    <td className="py-2 pr-2 tabular-nums">{line.quantity} {line.unit}</td>
-                    <td className="py-2 pr-2 tabular-nums">{formatInr(line.rate)}</td>
-                    <td className="py-2 text-right tabular-nums">{formatInr(line.amount)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-            <p className="text-right text-xl font-bold tabular-nums">Total {formatInr(success.total)}</p>
-          </div>
-        </Card>
+              ))}
+            </tbody>
+          </table>
+          <p className="border-t border-dashed border-border pt-1 text-center">------------------------------</p>
+          <p className="flex justify-between text-sm font-bold tabular-nums">
+            <span>TOTAL</span>
+            <span>{formatInr(success.total)}</span>
+          </p>
+          <p className="pt-1 text-center">Thank you</p>
+        </article>
       </div>
     );
   }
