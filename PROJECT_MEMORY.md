@@ -14,7 +14,7 @@ Build a single-shop **stock-free, voice-first retail billing PWA** using a confi
 
 ## Current development phase
 
-**Ultra-fast minimum-tap voice billing** on stock-free pivot (`main`). Browser Web Speech is primary STT (finalized-segment auto-add + Android `onend` restart); Groq Whisper remains Stop/fallback only. Gboard is manual typing fallback only.
+**Noisy-store top-tier voice billing** on stock-free pivot (`main`). Helper path: one utterance → mic auto-stop → **Groq Whisper STT** (DICTATE_FIELD) → local catalogue auto-add / pick list; browser speech is live hint only (never commits). Gboard remains manual typing fallback.
 
 Migration `20261130001000_stock_free_billing.sql` / ops copy `docs/ops/APPLY_STOCK_FREE_BILLING_HOSTED.sql` — **hosted `create_direct_bill` still must be applied via Supabase SQL Editor** (Bill shows `BILLING_NOT_READY` until then). `.env.local` / `DATABASE_URL` absent in this workspace.
 

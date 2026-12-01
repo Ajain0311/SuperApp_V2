@@ -97,6 +97,7 @@ export function VoiceRecorder({
     return () => window.clearInterval(timer);
   }, [state, maxSeconds]);
 
+  /** Stop mic and skip server STT (local path already finished). */
   function finishLocally() {
     localHandledRef.current = true;
     sessionActiveRef.current = false;
@@ -106,6 +107,17 @@ export function VoiceRecorder({
       recorder.current.stop();
     } else {
       setState("idle");
+    }
+  }
+
+  /** Stop mic but keep the short clip for Whisper STT (noisy-store path). */
+  function finishForWhisper() {
+    localHandledRef.current = false;
+    sessionActiveRef.current = false;
+    try { recognition.current?.stop(); } catch { /* ignore */ }
+    if (recorder.current?.state === "recording") {
+      setState("stopping");
+      recorder.current.stop();
     }
   }
 
@@ -144,7 +156,15 @@ export function VoiceRecorder({
             for (const raw of fresh) {
               const normalized = normalizeTextToIndianEnglish(raw);
               if (!normalized || hasUnsupportedScript(normalized)) continue;
-              const action = onFinalSegment?.(normalized) ?? (quick ? "stop" : "continue");
+              // Quick/noisy billing: stop on first final and send clip to Whisper (do not trust browser text).
+              if (quick) {
+                liveTextRef.current = normalized;
+                onLiveTranscript?.(normalized);
+                onFinalSegment?.(normalized);
+                finishForWhisper();
+                return;
+              }
+              const action = onFinalSegment?.(normalized) ?? "continue";
               if (action === "stop") {
                 finishLocally();
                 return;
@@ -163,21 +183,9 @@ export function VoiceRecorder({
         };
         speech.onend = () => {
           if (localHandledRef.current || controller.signal.aborted) return;
-          // Quick mode: one utterance ended — stop mic (even if isFinal was flaky).
+          // Quick mode: utterance ended — stop mic and let Whisper process the clip.
           if (quick) {
-            const text = liveTextRef.current.trim();
-            if (text && onFinalSegment) {
-              const action = onFinalSegment(text) ?? "stop";
-              if (action === "stop") {
-                finishLocally();
-                return;
-              }
-            }
-            if (recorder.current?.state === "recording") {
-              sessionActiveRef.current = false;
-              setState("stopping");
-              recorder.current.stop();
-            }
+            if (recorder.current?.state === "recording") finishForWhisper();
             return;
           }
           // Non-quick: restart while session stays open (Android pause handling).
@@ -229,8 +237,9 @@ export function VoiceRecorder({
       }
       stream.current = microphone;
       const preferredMimeType = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4", "audio/ogg"].find((type) => MediaRecorder.isTypeSupported(type));
+      // Slightly higher bitrate helps Whisper in noisy kirana audio without large uploads.
       const current = new MediaRecorder(microphone, {
-        audioBitsPerSecond: 34000,
+        audioBitsPerSecond: quick ? 64000 : 34000,
         ...(preferredMimeType && { mimeType: preferredMimeType }),
       });
       recorder.current = current;
@@ -377,11 +386,13 @@ export function VoiceRecorder({
         {state !== "idle" || audio ? <button type="button" className={button} disabled={disabled && state === "idle"} onClick={cancel}>Cancel</button> : null}
         {state === "idle" && audio && (!quick || error) && <button type="button" className={`${button} bg-primary text-primary-foreground`} disabled={disabled} onClick={() => void transcribe()}>{error ? "Retry transcription" : "Transcribe"}</button>}
         {state === "permission" && <span role="status">Waiting for microphone permission…</span>}
-        {state === "stopping" && <span role="status">Adding…</span>}
-        {state === "processing" && <span role="status">Processing…</span>}
+        {state === "stopping" && <span role="status">Cleaning speech…</span>}
+        {state === "processing" && <span role="status">Matching product…</span>}
       </div>
       {quick && !compactLabel && state === "idle" && !disabled && !audio && !error && (
-        <p className="text-sm text-muted-foreground">Tap mic → speak item → mic stops → item adds. Then Bill.</p>
+        <p className="text-sm text-muted-foreground">
+          Noisy shop mode: tap mic → speak one item → mic stops → Whisper cleans speech → item adds.
+        </p>
       )}
       {!compactLabel && audio && preview && <audio controls src={preview} className="max-w-full" aria-label="Recording preview" />}
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}

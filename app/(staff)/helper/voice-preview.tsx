@@ -82,64 +82,54 @@ export function HelperVoicePreview({ onApply, offline = false, onManual, catalog
     return (fresh ?? candidate) as VoiceOrderProduct;
   };
 
-  /**
-   * Fast path: finalized speech only → local match → add → mic stops (no Groq wait).
-   * Unique top match, or price-identity phrase ("70 wala") with top hits → auto-add first.
-   * Ambiguous without price hint → stop mic and show pick list.
-   */
+  /** Browser finals are noisy-store hints only — never commit until Whisper cleans the clip. */
   function handleFinalSegment(raw: string): FinalSegmentResult {
-    if (offline || !catalogue || preview || recognizing) return "stop";
+    if (raw.trim()) setLiveTranscript(raw);
+    return "stop";
+  }
+
+  /**
+   * Top-tier noisy-store add: Whisper transcript → local catalogue match.
+   * Returns true when a line was added.
+   */
+  function tryAutoAddFromSpeech(raw: string): boolean {
+    if (offline || !catalogue || preview) return false;
     const key = raw.trim().toLowerCase();
-    if (!key) return "stop";
+    if (!key) return false;
     const now = Date.now();
     const previous = lastAutoCommitRef.current;
-    if (previous && previous.key === key && now - previous.at < 1200) return "stop";
+    if (previous && previous.key === key && now - previous.at < 1200) return false;
 
     const suggestion = liveCatalogueSuggestions(catalogue, raw);
-    if (!suggestion.query && !suggestion.priceIdentity) {
-      setLiveTranscript(raw);
-      return "stop";
-    }
+    if (!suggestion.query && !suggestion.priceIdentity) return false;
 
     const best = localBestMatches(catalogue, suggestion.query, suggestion.priceIdentity);
-    if (!best.length) {
-      setLiveTranscript(raw);
-      setNotice("No catalogue match yet — try again or pick from search.");
-      return "stop";
-    }
+    if (!best.length) return false;
     const sameName = best.every(
       (row) => String(row.name ?? "").trim().toLowerCase() === String(best[0].name ?? "").trim().toLowerCase(),
     );
-    // Auto-add when unique, price-identity ("70 wala"), or same product name with only variant/price ties.
-    const canAuto =
-      best.length === 1 || !!suggestion.priceIdentity || sameName;
-    if (!canAuto) {
-      setLiveTranscript(raw);
-      setNotice("Pick the right item from the list, then tap Add.");
-      return "stop";
-    }
+    const canAuto = best.length === 1 || !!suggestion.priceIdentity || sameName;
+    if (!canAuto || !best[0]) return false;
 
     const product = liveProduct(best[0]);
     const heardQty = suggestion.requestedQuantity
       ? quantityForUnit(String(suggestion.requestedQuantity), suggestion.requestedUnit, product.selling_unit)
       : "";
     const addQty = heardQty || "1";
-    if (!addQty) {
-      setLiveTranscript(raw);
-      return "stop";
-    }
+    if (!addQty) return false;
 
     lastAutoCommitRef.current = { key, at: now };
     const result = onApply([{ action: "ADD", product, quantity: addQty }]);
     if (result) {
       setError(result);
-      setLiveTranscript(raw);
-      return "stop";
+      return false;
     }
     setError("");
     setNotice(`Added ${productLabel(product)} (${addQty} ${product.selling_unit}). Tap mic for next item.`);
     setLiveTranscript("");
-    return "stop";
+    setPreview(null);
+    setCorrections([]);
+    return true;
   }
   const wrongMode = !!preview?.extraction.spoken_mode && preview.extraction.spoken_mode !== "CREATE_ORDER";
   const chosen = corrections.filter((item) => !item.skipped);
@@ -191,6 +181,25 @@ export function HelperVoicePreview({ onApply, offline = false, onManual, catalog
     return { response, timeout };
   }
 
+  async function whisperTranscribe(audio: Blob, signal: AbortSignal): Promise<string | null> {
+    const form = new FormData();
+    form.set("audio", audio, `order.${audioExtension(audio.type)}`);
+    form.set("language", "auto");
+    // DICTATE_FIELD → STT + Roman normalize only (no LLM extraction) — best for noisy shops.
+    form.set("mode", "DICTATE_FIELD");
+    const { response, timeout } = await requestPreview(form, signal);
+    if (timeout.aborted) throw new Error("timeout");
+    const parsed = await readVoiceResponse(response, "Could not clean the speech. Try again.");
+    if (!parsed.ok) {
+      setError(parsed.message);
+      if (parsed.transcript) setTranscript(parsed.transcript);
+      return null;
+    }
+    const data = parsed.data.data as { transcript?: string };
+    const text = typeof data?.transcript === "string" ? data.transcript.trim() : "";
+    return text || null;
+  }
+
   async function previewAudio(audio: Blob, signal: AbortSignal) {
     clearPreview();
     if (audio.size > 3.9 * 1024 * 1024) {
@@ -198,19 +207,39 @@ export function HelperVoicePreview({ onApply, offline = false, onManual, catalog
       return;
     }
     setRecognizing(true);
-    const form = new FormData();
-    form.set("audio", audio, `order.${audioExtension(audio.type)}`);
-    form.set("language", "auto");
-    form.set("mode", "CREATE_ORDER");
-
+    setNotice("Cleaning noisy speech…");
     let timeoutAborted = false;
     try {
+      const cleaned = await whisperTranscribe(audio, signal);
+      if (signal.aborted) return;
+      if (!cleaned) return;
+
+      setTranscript(cleaned);
+      setLiveTranscript(cleaned);
+      setNotice("Matching product…");
+
+      if (tryAutoAddFromSpeech(cleaned)) return;
+
+      // Ambiguous / weak match: show local pick list (no slow LLM needed).
+      if (catalogue) {
+        const suggestion = liveCatalogueSuggestions(catalogue, cleaned);
+        if (suggestion.matches.length > 0) {
+          setNotice("Pick the right item from the list, then tap Add.");
+          return;
+        }
+      }
+
+      // Last resort: full structured extraction for hard multi-item phrases.
+      setNotice("Understanding speech…");
+      const form = new FormData();
+      form.set("transcript", cleaned);
+      form.set("language", "auto");
+      form.set("mode", "CREATE_ORDER");
       const { response, timeout } = await requestPreview(form, signal);
       timeoutAborted = timeout.aborted;
       const parsed = await readVoiceResponse(response, "Voice preview is unavailable. You can still add products manually.");
       if (signal.aborted) return;
       if (!parsed.ok) {
-        if (parsed.transcript) setTranscript(parsed.transcript);
         setError(parsed.message);
         return;
       }
@@ -218,37 +247,15 @@ export function HelperVoicePreview({ onApply, offline = false, onManual, catalog
     } catch {
       if (signal.aborted) return;
       setError(timeoutAborted ? "Voice processing timed out. Try again or add products manually."
-        : "Could not load the voice preview. Try again or add products manually.");
+        : "Could not process speech in this noise. Move closer to the phone and try again.");
     } finally {
       if (!signal.aborted) setRecognizing(false);
     }
   }
 
-  async function previewTranscript(finalTranscript: string, fallbackAudio: Blob, signal: AbortSignal) {
-    clearPreview();
-    setRecognizing(true);
-    const form = new FormData();
-    form.set("transcript", finalTranscript);
-    form.set("language", "auto");
-    form.set("mode", "CREATE_ORDER");
-
-    try {
-      const { response } = await requestPreview(form, signal);
-      const parsed = await readVoiceResponse(response, "");
-      if (signal.aborted) return;
-      if (parsed.ok) {
-        const data = parsed.data.data as OrderPreview;
-        if (data.extraction.items.length > 0) {
-          applyServerPreview(data);
-          return;
-        }
-      }
-      await previewAudio(fallbackAudio, signal);
-    } catch {
-      if (!signal.aborted) await previewAudio(fallbackAudio, signal);
-    } finally {
-      if (!signal.aborted) setRecognizing(false);
-    }
+  async function previewTranscript(_finalTranscript: string, fallbackAudio: Blob, signal: AbortSignal) {
+    // Noisy shop: ignore fragile browser transcript; always Whisper the clip.
+    await previewAudio(fallbackAudio, signal);
   }
 
   function updateCorrection(index: number, correction: Partial<Correction>) {
@@ -294,7 +301,7 @@ export function HelperVoicePreview({ onApply, offline = false, onManual, catalog
       <div className="space-y-1">
         <h2 className="text-lg font-semibold">Speak items</h2>
         <p className="text-sm text-muted-foreground">
-          Tap mic → say one item (e.g. “70 wale chawal aadha kilo”) → mic stops → item adds. Repeat for next item → Bill.
+          Noisy shop: tap mic → say one item close to the phone → mic stops → speech cleaned → item adds → Bill.
         </p>
       </div>
       {offline && <p className="text-sm text-muted-foreground">Reconnect to use voice billing.</p>}

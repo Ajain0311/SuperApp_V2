@@ -94,7 +94,11 @@ async function request(config: NonNullable<ReturnType<typeof providerConfig>>, p
   }
 }
 
-const indianEnglishSttPrompt = "Indian English retail speech in Roman letters and digits 0-9: 2 packets Amul milk, 5 kg rice, 0.5 kg sugar, 50 rupees, Rahul Sharma, Asha Verma, 9876543210, Pack items separately.";
+const indianEnglishSttPrompt =
+  "Noisy Indian kirana/general-store billing speech. Transcribe into Roman/Latin letters and digits 0-9 only. "
+  + "Expect Hindi, Indian English, Hinglish, Rajasthani-accent English. "
+  + "Examples: 70 wale chawal aadha kilo, mix dal sau gram, 10 wale Surf Excel do pouch, ek kilo cheeni, parle g teen packet, gud day biskit. "
+  + "Keep brand and product names (Amul, Maggi, Surf Excel, Good Day, Parle-G). Never use Devanagari, Urdu, or Arabic script.";
 const dictationNormalization = z.strictObject({ text: transcriptText });
 
 export const speechToText: TranscriptionProvider = {
