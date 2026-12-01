@@ -102,9 +102,18 @@ export function HelperVoicePreview({ onApply, offline = false, onManual, catalog
     }
 
     const best = localBestMatches(catalogue, suggestion.query, suggestion.priceIdentity);
+    if (!best.length) {
+      setLiveTranscript(raw);
+      setNotice("No catalogue match yet — try again or pick from search.");
+      return "stop";
+    }
+    const sameName = best.every(
+      (row) => String(row.name ?? "").trim().toLowerCase() === String(best[0].name ?? "").trim().toLowerCase(),
+    );
+    // Auto-add when unique, price-identity ("70 wala"), or same product name with only variant/price ties.
     const canAuto =
-      best.length === 1 || (best.length > 1 && !!suggestion.priceIdentity);
-    if (!canAuto || !best[0]) {
+      best.length === 1 || !!suggestion.priceIdentity || sameName;
+    if (!canAuto) {
       setLiveTranscript(raw);
       setNotice("Pick the right item from the list, then tap Add.");
       return "stop";

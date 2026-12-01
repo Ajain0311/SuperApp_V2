@@ -55,36 +55,46 @@ const g100 = JSON.parse(readFileSync("tests/fixtures/general-store-catalogue-100
 const r500 = JSON.parse(readFileSync("tests/fixtures/rural-store-catalogue-500.json", "utf8"));
 const catalogue = [...(g100.products || g100), ...(r500.products || r500)].map(entry);
 
-function wouldAutoAdd(speech) {
+// Fast-path policy: unique / price-identity / same product name → auto-add; else pick-list
+function canAutoAdd(speech) {
   const suggestion = liveCatalogueSuggestions(catalogue, speech);
   const best = localBestMatches(catalogue, suggestion.query, suggestion.priceIdentity);
+  const sameName = best.length > 0 && best.every(
+    (row) => String(row.name ?? "").trim().toLowerCase() === String(best[0].name ?? "").trim().toLowerCase(),
+  );
   return {
-    unique: best.length === 1,
-    top: best[0] ? `${best[0].brand} ${best[0].name} ${best[0].variant}` : null,
+    canAuto: best.length === 1 || (best.length > 1 && !!suggestion.priceIdentity) || sameName,
+    priceIdentity: suggestion.priceIdentity,
     qty: suggestion.requestedQuantity,
+    top: best[0] ? `${best[0].brand} ${best[0].name}` : null,
     nBest: best.length,
-    nSimilar: suggestion.matches.length,
+    nSimilar: liveCatalogueSuggestions(catalogue, speech).matches.length,
   };
 }
 
-// Equal top-score rice variants → pick list (not silent auto-add)
-const rice70 = wouldAutoAdd("70 vale 1kg chaval do");
-assert.equal(rice70.unique, false);
-assert.ok(rice70.nBest >= 2);
+const rice70 = canAutoAdd("70 vale 1kg chaval do");
+assert.equal(rice70.canAuto, true);
+assert.equal(rice70.priceIdentity, "70");
 assert.equal(rice70.qty, "1");
 assert.match(rice70.top ?? "", /rice/i);
 
-const ambiguous = wouldAutoAdd("chawal");
-assert.equal(ambiguous.unique, false);
-assert.ok(ambiguous.nSimilar >= 2);
+// Bare "tel"/"oil" hits Sunflower vs Groundnut → pick-list
+const ambiguous = canAutoAdd("tel");
+assert.equal(ambiguous.canAuto, false);
+assert.ok(ambiguous.nBest >= 2);
 
-const maggi = wouldAutoAdd("maggi 2 packet");
-assert.equal(maggi.unique, true);
+// Bare "chawal"/"rice" often same product name → fast auto-add of top rice is OK
+const riceBare = canAutoAdd("chawal");
+assert.equal(riceBare.canAuto, true);
+assert.match(riceBare.top ?? "", /rice/i);
+
+const maggi = canAutoAdd("maggi 2 packet");
+assert.equal(maggi.canAuto, true);
 assert.match(maggi.top ?? "", /maggi/i);
 assert.equal(maggi.qty, "2");
 
-const oreo = wouldAutoAdd("oreo 2 packet");
-assert.equal(oreo.unique, true);
+const oreo = canAutoAdd("oreo 2 packet");
+assert.equal(oreo.canAuto, true);
 assert.match(oreo.top ?? "", /oreo/i);
 
-console.log("Verified auto-add gates: unique finals auto-add; tied/ambiguous stay pick-list.");
+console.log("Verified fast-path gates: price-identity/unique auto-add; bare ambiguous stays pick-list.");
