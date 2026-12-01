@@ -255,20 +255,55 @@ export function HelperVoicePreview({ onApply, offline = false, onManual, catalog
           </div>
           {liveSuggestions.requestedQuantity && (
             <p className="text-xs font-medium">
-              Heard quantity: {liveSuggestions.requestedQuantity} {liveSuggestions.requestedUnit ?? ""} (stop recording to confirm)
+              Heard quantity: {liveSuggestions.requestedQuantity} {liveSuggestions.requestedUnit ?? ""}
             </p>
           )}
           {liveSuggestions.matches.length > 0 ? (
-            <ul className="divide-y divide-border">
-              {liveSuggestions.matches.map((product) => (
-                <li key={product.product_id} className="py-2 text-sm">
-                  <p className="font-medium">{productLabel(product)}</p>
-                  <p className="text-xs text-muted-foreground">
-                    {product.sku_code} · {formatInr(product.selling_price)} per {product.selling_unit}
-                  </p>
-                </li>
-              ))}
-            </ul>
+            <>
+              <p className="text-xs font-medium text-foreground">
+                Similar items — tap Add on the right one
+              </p>
+              <ul className="divide-y divide-border">
+                {liveSuggestions.matches.map((product) => {
+                  const heardQty = liveSuggestions.requestedQuantity
+                    ? quantityForUnit(
+                      String(liveSuggestions.requestedQuantity),
+                      liveSuggestions.requestedUnit,
+                      product.selling_unit,
+                    )
+                    : "";
+                  // Default 1 when qty not heard — worker can edit on the bill line.
+                  const addQty = heardQty || "1";
+                  return (
+                    <li key={product.product_id} className="flex items-center justify-between gap-3 py-2 text-sm">
+                      <div className="min-w-0">
+                        <p className="font-medium">{productLabel(product)}</p>
+                        <p className="text-xs text-muted-foreground">
+                          {product.sku_code} · {formatInr(product.selling_price)} per {product.selling_unit}
+                          {" · qty "}{addQty}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        className="min-h-11 min-w-16 shrink-0 rounded-md border bg-background px-3 text-sm font-semibold"
+                        aria-label={`Add ${productLabel(product)}`}
+                        onClick={() => {
+                          const result = onApply([{ action: "ADD", product: liveProduct(product), quantity: addQty }]);
+                          if (result) setError(result);
+                          else {
+                            setError("");
+                            setNotice(`Added ${productLabel(product)} (${addQty} ${product.selling_unit}).`);
+                            setLiveTranscript("");
+                          }
+                        }}
+                      >
+                        Add
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            </>
           ) : liveSuggestions.query ? (
             <p className="text-xs text-muted-foreground">No matching catalogue product yet for “{liveSuggestions.query}”.</p>
           ) : null}

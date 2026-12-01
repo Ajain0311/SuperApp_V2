@@ -3,6 +3,7 @@ import {
   catalogueIdentifiers,
   catalogueSearchBlob,
   rankByBestFuzzyMatch,
+  rankSimilarFuzzyMatches,
   scoreCatalogueProduct,
 } from "@/lib/catalogue-match";
 import { normalizeTextToIndianEnglish } from "@/lib/voice-field";
@@ -75,10 +76,23 @@ export async function loadHelperCatalogue(store: string, signal?: AbortSignal): 
 }
 
 /**
- * Fuzzy catalogue match for every product: return only the best score.
- * Clear winner → one product. Exact score tie → worker chooses among ties.
+ * Similar catalogue matches for search + live voice pick lists (best first).
+ * Auto-select still uses unique top score via rankByBestFuzzyMatch elsewhere.
  */
 export function localMatches(entries: CatalogueEntry[], raw: string, priceIdentity?: string | null) {
+  const query = normalize(raw);
+  if (!query && !priceIdentity) return [];
+  return rankSimilarFuzzyMatches(entries, query, {
+    priceIdentity,
+    getProduct: (entry) => entry.product,
+    getText: (entry) => entry.text,
+    getIdentifiers: (entry) => entry.identifiers,
+    limit: 10,
+  }).map((row) => row.item.product);
+}
+
+/** Unique top-score match(es) only — for auto-commit when speech is unambiguous. */
+export function localBestMatches(entries: CatalogueEntry[], raw: string, priceIdentity?: string | null) {
   const query = normalize(raw);
   if (!query && !priceIdentity) return [];
   return rankByBestFuzzyMatch(entries, query, {

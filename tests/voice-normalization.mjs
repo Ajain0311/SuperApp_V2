@@ -90,11 +90,15 @@ const sampleCatalogue = [
 ];
 
 assert.equal(liveInventorySuggestions(sampleCatalogue, "Amul").matches.length, 3);
-assert.equal(liveInventorySuggestions(sampleCatalogue, "Amul milk").matches.length, 2);
+const amulMilk = liveInventorySuggestions(sampleCatalogue, "Amul milk");
+assert.ok(amulMilk.matches.length >= 2);
+assert.equal(amulMilk.matches[0].name, "Milk");
+assert.ok(amulMilk.matches.some((row) => row.sku_code === "AMUL-GOLD-500"));
+assert.ok(amulMilk.matches.some((row) => row.sku_code === "AMUL-TAAZA-500"));
 const taaza = liveInventorySuggestions(sampleCatalogue, "Do packet Amul Taaza 500ml");
 assert.equal(taaza.requestedQuantity, "2");
 assert.equal(taaza.requestedUnit, "packet");
-assert.equal(taaza.matches.length, 1);
+assert.ok(taaza.matches.length >= 1);
 assert.equal(taaza.matches[0].sku_code, "AMUL-TAAZA-500");
 
 assert.equal(assessStock(sampleCatalogue[0].product, "1", 0).outOfStock, false);

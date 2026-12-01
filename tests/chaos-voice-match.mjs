@@ -73,6 +73,10 @@ const cases = [
   ["10 wala surf", /surf/i, null],
   ["aadha kilo chawal", /rice|chawal/i, "0.5"],
   ["70 wala chawal aadha kilo", /rice|chawal/i, "0.5"],
+  // Similar-list coverage: top must still be rice, list should stay multi-hit for browse/pick
+  ["chawal", /rice|chawal/i, null],
+  ["rice", /rice|chawal/i, null],
+  ["biscuit", /biscuit|good day|marie|parle|oreo|bourbon|hide/i, null],
   // Udaipur / Rajasthan kirana speech
   ["70 vale 1kg chaval do", /rice/i, "1"],
   ["70 vale 1 kg chaval", /rice/i, "1"],

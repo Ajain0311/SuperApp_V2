@@ -3,7 +3,7 @@ import { normalizeTranscriptToIndianEnglish, speechToText, structuredExtraction 
 import { databaseFailure, failure, reply, sameOrigin, staffSession } from "@/lib/inventory-api";
 import { voiceMode } from "@/lib/voice-contract";
 import { hasUnsupportedScript, normalizeTextToIndianEnglish } from "@/lib/voice-field";
-import { rankByBestFuzzyMatch } from "@/lib/catalogue-match";
+import { rankByBestFuzzyMatch, rankSimilarFuzzyMatches } from "@/lib/catalogue-match";
 import { extractPriceIdentity, normalizeQuantityToSellingUnit } from "@/lib/voice-quantity";
 import { normalizeVoiceOrderQuantity } from "@/lib/voice-order-quantity";
 
@@ -205,19 +205,25 @@ export async function POST(request: Request) {
       }];
     });
 
-    // All products: fuzzy best-match. Auto-select only a unique top score.
-    const ranked = rankByBestFuzzyMatch(available, spokenQuery, {
+    // Similar list for picker; auto-select only when there is a unique top score.
+    const similar = rankSimilarFuzzyMatches(available, spokenQuery, {
       priceIdentity: priceHint,
       getProduct: (row) => row,
       getIdentifiers: (row) => [row.sku_code, row.barcode, ...(row.aliases ?? [])].filter(Boolean).map(String),
       limit: 10,
     });
-    const ordered = ranked.length
-      ? ranked.map((row) => row.item)
+    const best = rankByBestFuzzyMatch(available, spokenQuery, {
+      priceIdentity: priceHint,
+      getProduct: (row) => row,
+      getIdentifiers: (row) => [row.sku_code, row.barcode, ...(row.aliases ?? [])].filter(Boolean).map(String),
+      limit: 10,
+    });
+    const ordered = similar.length
+      ? similar.map((row) => row.item)
       : available;
     let selected = null as (typeof available)[number] | null;
-    if (modeMatches && !unresolvedPackage && ranked.length === 1) {
-      selected = ranked[0].item;
+    if (modeMatches && !unresolvedPackage && best.length === 1) {
+      selected = best[0].item;
     } else if (modeMatches && !unresolvedPackage) {
       const exact = available.filter((candidate) => candidate.exact_match);
       selected = exact.length === 1 ? exact[0] : null;

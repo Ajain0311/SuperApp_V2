@@ -1,5 +1,5 @@
 import { orderRequest } from "@/lib/billing-client";
-import { rankByBestFuzzyMatch } from "@/lib/catalogue-match";
+import { rankSimilarFuzzyMatches } from "@/lib/catalogue-match";
 import { createSupabaseBrowserClient } from "@/lib/supabase/browser";
 import type { Candidate } from "@/components/inventory-model";
 import type { VoiceOrderProduct } from "./voice-preview";
@@ -39,8 +39,8 @@ export async function findProducts(storeId: string, query: string) {
     const product = catalogue.get(candidate.product_id);
     return product ? [product] : [];
   });
-  // Server RPC is a candidate source; final order is fuzzy best-match for every product.
-  const ranked = rankByBestFuzzyMatch(products, query, {
+  // Server RPC is a candidate source; show similar fuzzy hits so workers can pick easily.
+  const ranked = rankSimilarFuzzyMatches(products, query, {
     getProduct: (product) => product,
     limit: 10,
   });

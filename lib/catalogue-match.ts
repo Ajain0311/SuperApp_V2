@@ -210,28 +210,21 @@ export function scoreCatalogueProduct(
 
 export type RankedMatch<T> = { item: T; score: number };
 
-/**
- * Rank items by fuzzy score. Returns only the best score group
- * (single best product for every clear winner; ties only when scores are equal).
- */
-export function rankByBestFuzzyMatch<T>(
-  items: T[],
-  query: string,
-  options?: {
-    priceIdentity?: string | null;
-    getProduct: (item: T) => MatchableProduct;
-    getText?: (item: T) => string;
-    getIdentifiers?: (item: T) => string[];
-    limit?: number;
-  },
-): RankedMatch<T>[] {
-  const priceIdentity = options?.priceIdentity ?? null;
-  const limit = options?.limit ?? 10;
-  const scored = items
+type RankOptions<T> = {
+  priceIdentity?: string | null;
+  getProduct: (item: T) => MatchableProduct;
+  getText?: (item: T) => string;
+  getIdentifiers?: (item: T) => string[];
+  limit?: number;
+};
+
+function scoreAllMatches<T>(items: T[], query: string, options: RankOptions<T>): RankedMatch<T>[] {
+  const priceIdentity = options.priceIdentity ?? null;
+  return items
     .map((item) => {
-      const product = options!.getProduct(item);
-      const identifiers = options?.getIdentifiers?.(item) ?? catalogueIdentifiers(product);
-      const text = options?.getText?.(item) ?? catalogueSearchBlob(product, identifiers);
+      const product = options.getProduct(item);
+      const identifiers = options.getIdentifiers?.(item) ?? catalogueIdentifiers(product);
+      const text = options.getText?.(item) ?? catalogueSearchBlob(product, identifiers);
       return {
         item,
         score: scoreCatalogueProduct(product, query, priceIdentity, { text, identifiers }),
@@ -239,10 +232,41 @@ export function rankByBestFuzzyMatch<T>(
     })
     .filter((row) => row.score > 0)
     .sort((a, b) => b.score - a.score);
+}
 
+/**
+ * Rank items by fuzzy score. Returns only the best score group
+ * (single best product for every clear winner; ties only when scores are equal).
+ * Use for auto-select — not for browse/pick lists.
+ */
+export function rankByBestFuzzyMatch<T>(
+  items: T[],
+  query: string,
+  options?: RankOptions<T>,
+): RankedMatch<T>[] {
+  const limit = options?.limit ?? 10;
+  const scored = scoreAllMatches(items, query, options!);
   if (!scored.length) return [];
   const best = scored[0].score;
   return scored.filter((row) => row.score === best).slice(0, limit);
+}
+
+/**
+ * Similar-item list for live voice + search pickers.
+ * Keeps the best match first, then nearby scores so workers can tap the right SKU.
+ */
+export function rankSimilarFuzzyMatches<T>(
+  items: T[],
+  query: string,
+  options?: RankOptions<T> & { minScoreRatio?: number },
+): RankedMatch<T>[] {
+  const limit = options?.limit ?? 10;
+  const minScoreRatio = options?.minScoreRatio ?? 0.22;
+  const scored = scoreAllMatches(items, query, options!);
+  if (!scored.length) return [];
+  const best = scored[0].score;
+  const floor = Math.max(300, Math.floor(best * minScoreRatio));
+  return scored.filter((row) => row.score >= floor).slice(0, limit);
 }
 
 export function bestFuzzyProduct<T>(
