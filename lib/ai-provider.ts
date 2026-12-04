@@ -94,23 +94,42 @@ async function request(config: NonNullable<ReturnType<typeof providerConfig>>, p
   }
 }
 
-const indianEnglishSttPrompt =
-  "Noisy Indian kirana/general-store billing speech. Transcribe into Roman/Latin letters and digits 0-9 only. "
-  + "Expect Hindi, Indian English, Hinglish, Rajasthani-accent English. "
-  + "Examples: 70 wale chawal aadha kilo, mix dal sau gram, 10 wale Surf Excel do pouch, ek kilo cheeni, parle g teen packet, gud day biskit. "
-  + "Keep brand and product names (Amul, Maggi, Surf Excel, Good Day, Parle-G). Never use Devanagari, Urdu, or Arabic script.";
+/**
+ * Whisper style prompt for Udaipur kirana: Hindi / Mewari-adjacent / Hinglish.
+ * Output must stay Roman + digits so UI never shows Devanagari/Urdu.
+ * Do not invent products or prices — only spell what was spoken.
+ */
+const regionalRetailSttPrompt =
+  "Indian general-store (kirana) billing audio from Rajasthan/Udaipur. "
+  + "Speakers use Hindi, Mewari-influenced Hindi, Hinglish, and Indian English in one shop. "
+  + "Transcribe into Roman/Latin letters and Arabic digits 0-9 only. "
+  + "Keep spoken product and brand names (chawal, cheeni, maggi, Surf Excel, Parle-G, Good Day). "
+  + "Keep quantity phrases (aadha kilo, paav kilo, sau gram, do pouch, teen packet, 70 wale). "
+  + "Never invent a product, brand, quantity, or price that was not spoken. "
+  + "Never output Devanagari, Urdu, or Arabic script.";
+
 const dictationNormalization = z.strictObject({ text: transcriptText });
 
+function whisperLanguageHint(language: Language): string | undefined {
+  if (language === "hi") return "hi";
+  if (language === "en") return "en";
+  // hinglish / auto → omit so Whisper can detect (Groq docs)
+  return undefined;
+}
+
 export const speechToText: TranscriptionProvider = {
-  async transcribe(audio, _language) {
-    void _language;
+  async transcribe(audio, language) {
     if (!audio.size || audio.size > maxAudioBytes || !/^(audio\/|video\/webm(?:;|$))/i.test(audio.type)) return failure("invalid_input");
     const config = providerConfig("STT");
     if (!config) return failure("not_configured");
     const form = new FormData();
     form.set("model", config.model);
     if (config.name === "groq") form.set("response_format", "json");
-    if (config.name === "groq" || config.name === "openai") form.set("prompt", indianEnglishSttPrompt);
+    if (config.name === "groq" || config.name === "openai") {
+      form.set("prompt", regionalRetailSttPrompt);
+      const hint = whisperLanguageHint(language);
+      if (hint) form.set("language", hint);
+    }
     form.set("file", audio);
 
     const result = await request(config, config.sttPath, form);

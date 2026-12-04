@@ -137,7 +137,8 @@ export function VoiceRecorder({
         // Single-utterance mode for quick billing: ends after one phrase → faster add.
         speech.continuous = !quick;
         speech.interimResults = true;
-        speech.lang = "en-IN";
+        // Live hint only (commit path is Whisper). Prefer Hindi-India when available.
+        speech.lang = quick ? "hi-IN" : "en-IN";
         speech.onresult = (event) => {
           if (controller.signal.aborted || !sessionActiveRef.current || localHandledRef.current) return;
           const finals: string[] = [];
@@ -394,7 +395,7 @@ export function VoiceRecorder({
           Noisy shop mode: tap mic → speak one item → mic stops → Whisper cleans speech → item adds.
         </p>
       )}
-      {!compactLabel && audio && preview && <audio controls src={preview} className="max-w-full" aria-label="Recording preview" />}
+      {!compactLabel && !quick && audio && preview && <audio controls src={preview} className="max-w-full" aria-label="Recording preview" />}
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
     </div>
   );

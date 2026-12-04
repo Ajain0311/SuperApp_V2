@@ -97,6 +97,7 @@ export async function POST(request: Request) {
   }
 
   if (dictating) {
+    const rawKept = rawTranscript;
     let normalized = normalizeTextToIndianEnglish(rawTranscript);
     let normDur = 0;
     const sttDur = performance.now() - processingStarted;
@@ -109,7 +110,8 @@ export async function POST(request: Request) {
     }
     if (!normalized || hasUnsupportedScript(normalized)) return failure("AI_UNSUPPORTED_SCRIPT", 422);
     const timing = normDur ? `stt;dur=${sttDur.toFixed(1)}, norm;dur=${normDur.toFixed(1)}` : `stt;dur=${sttDur.toFixed(1)}`;
-    return reply({ data: { transcript: normalized } }, 200, { "Server-Timing": timing });
+    // raw_transcript for consented UAT only; UI must display Roman `transcript`.
+    return reply({ data: { transcript: normalized, raw_transcript: rawKept } }, 200, { "Server-Timing": timing });
   }
   let normalizedInput = rawTranscript;
   if (hasUnsupportedScript(normalizedInput)) {

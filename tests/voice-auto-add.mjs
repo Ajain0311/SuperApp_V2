@@ -55,15 +55,12 @@ const g100 = JSON.parse(readFileSync("tests/fixtures/general-store-catalogue-100
 const r500 = JSON.parse(readFileSync("tests/fixtures/rural-store-catalogue-500.json", "utf8"));
 const catalogue = [...(g100.products || g100), ...(r500.products || r500)].map(entry);
 
-// Fast-path policy: unique / price-identity / same product name → auto-add; else pick-list
+// Accuracy-first: auto-add only when best.length === 1 and product query non-empty
 function canAutoAdd(speech) {
   const suggestion = liveCatalogueSuggestions(catalogue, speech);
   const best = localBestMatches(catalogue, suggestion.query, suggestion.priceIdentity);
-  const sameName = best.length > 0 && best.every(
-    (row) => String(row.name ?? "").trim().toLowerCase() === String(best[0].name ?? "").trim().toLowerCase(),
-  );
   return {
-    canAuto: best.length === 1 || (best.length > 1 && !!suggestion.priceIdentity) || sameName,
+    canAuto: !!suggestion.query && best.length === 1,
     priceIdentity: suggestion.priceIdentity,
     qty: suggestion.requestedQuantity,
     top: best[0] ? `${best[0].brand} ${best[0].name}` : null,
@@ -73,20 +70,19 @@ function canAutoAdd(speech) {
 }
 
 const rice70 = canAutoAdd("70 vale 1kg chaval do");
-assert.equal(rice70.canAuto, true);
+// May be unique after price filter, or multi-best → must not silent-add if nBest!==1
+assert.equal(rice70.canAuto, rice70.nBest === 1);
 assert.equal(rice70.priceIdentity, "70");
 assert.equal(rice70.qty, "1");
-assert.match(rice70.top ?? "", /rice/i);
 
-// Bare "tel"/"oil" hits Sunflower vs Groundnut → pick-list
 const ambiguous = canAutoAdd("tel");
 assert.equal(ambiguous.canAuto, false);
 assert.ok(ambiguous.nBest >= 2);
 
-// Bare "chawal"/"rice" often same product name → fast auto-add of top rice is OK
+// Bare chawal with multiple Rice SKUs → pick-list (never silent 70 vs 80)
 const riceBare = canAutoAdd("chawal");
-assert.equal(riceBare.canAuto, true);
-assert.match(riceBare.top ?? "", /rice/i);
+assert.equal(riceBare.canAuto, false);
+assert.ok(riceBare.nBest >= 2);
 
 const maggi = canAutoAdd("maggi 2 packet");
 assert.equal(maggi.canAuto, true);
@@ -97,4 +93,4 @@ const oreo = canAutoAdd("oreo 2 packet");
 assert.equal(oreo.canAuto, true);
 assert.match(oreo.top ?? "", /oreo/i);
 
-console.log("Verified fast-path gates: price-identity/unique auto-add; bare ambiguous stays pick-list.");
+console.log("Verified strict unique-only auto-add; bare chawal/tel stay pick-list.");

@@ -73,10 +73,7 @@ const catalogue = [...(g100.products || g100), ...(r500.products || r500)].map(e
 function decide(speech) {
   const suggestion = liveCatalogueSuggestions(catalogue, speech);
   const best = localBestMatches(catalogue, suggestion.query, suggestion.priceIdentity);
-  const sameName = best.length > 0 && best.every(
-    (row) => String(row.name ?? "").trim().toLowerCase() === String(best[0].name ?? "").trim().toLowerCase(),
-  );
-  const canAuto = best.length === 1 || (best.length > 1 && !!suggestion.priceIdentity) || sameName;
+  const canAuto = !!suggestion.query && best.length === 1;
   const product = canAuto && best[0] ? best[0] : null;
   let addQty = null;
   let line = null;
@@ -101,18 +98,19 @@ function decide(speech) {
   };
 }
 
+// Accuracy-first: auto-add only when nBest===1. Multi-best (e.g. two ₹70 rice SKUs) → pick-list.
 const cases = [
-  ["70 vale 1kg chaval do", "auto-add", /rice/i, "1"],
-  ["70 ka chawal 1kg", "auto-add", /rice/i, "1"],
+  ["70 vale 1kg chaval do", "pick-list", null, "1"],
+  ["70 ka chawal 1kg", "pick-list", null, "1"],
   ["maggi 2 packet", "auto-add", /maggi/i, "2"],
   ["oreo 2 packet", "auto-add", /oreo/i, "2"],
   ["10 wale Surf Excel ke do pouch", "auto-add", /surf/i, "2"],
-  ["mix dal sau gram", "auto-add", /dal|mix/i, "0.1"],
+  ["mix dal sau gram", "pick-list", null, "0.1"],
   ["aadha kilo cheeni", "auto-add", /sugar|cheeni/i, "0.5"],
   ["parleji teen packet", "auto-add", /parle/i, "3"],
   ["gud day biskit 5 packet", "auto-add", /good day/i, "5"],
-  ["chawal", "auto-add", /rice/i, null], // same product name ties → top rice
-  ["tel", "pick-list", null, null], // sunflower vs groundnut oil → pick list
+  ["chawal", "pick-list", null, null],
+  ["tel", "pick-list", null, null],
   ["xyz gibberish", "no-match", null, null],
 ];
 
@@ -125,6 +123,7 @@ for (const [speech, expectAction, expectProduct, expectQty] of cases) {
   if (ok && expectProduct) ok = !!r.product && expectProduct.test(r.product);
   if (ok && expectQty != null) ok = String(r.qty) === String(expectQty);
   if (ok && r.action === "auto-add") ok = r.lineAmount != null;
+  if (ok && expectAction === "pick-list") ok = r.nBest >= 1 || r.action === "pick-list";
   console.log(ok ? "PASS" : "FAIL", "|", speech, "=>", r.action, r.product, `qty=${r.qty}`, `line=${r.lineAmount}`, `nBest=${r.nBest}`);
   if (ok) pass++;
   else {

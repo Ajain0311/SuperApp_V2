@@ -65,12 +65,17 @@ function normalizeRetailToken(token: string, nextLower: string | undefined): str
   if (Object.hasOwn(retailNumberWordValues, lower) && nextLower && unitOrCurrencyToken.has(nextLower)) {
     return retailNumberWordValues[lower];
   }
+  // Deterministic Roman synonyms only — never invent catalogue products.
+  // Store-specific Mewari names belong in product aliases (language: local).
   const groceryMap: Record<string, string> = {
     doodh: "milk", dudh: "milk",
-    chawal: "rice", chaawal: "rice", chaval: "rice", chavel: "rice",
-    cheeni: "sugar", chini: "sugar", shakkar: "sugar",
-    namak: "salt", sabun: "soap", saabun: "soap", tel: "oil",
-    chai: "tea",
+    chawal: "rice", chaawal: "rice", chaval: "rice", chavel: "rice", chawalh: "rice",
+    cheeni: "sugar", chini: "sugar", shakkar: "sugar", sakkar: "sugar",
+    namak: "salt", sabun: "soap", saabun: "soap", saboon: "soap",
+    tel: "oil",
+    chai: "tea", chaa: "tea",
+    atta: "atta", aata: "atta",
+    daal: "dal",
     biskit: "biscuit", biskoot: "biscuit", biscut: "biscuit", biscuts: "biscuits", biskits: "biscuits",
     britania: "britannia", britannia: "britannia",
     maggie: "maggi",
@@ -79,6 +84,8 @@ function normalizeRetailToken(token: string, nextLower: string | undefined): str
     kilo: "kg", kilos: "kg", kilogram: "kg", kilograms: "kg",
     gram: "g", grams: "g", gm: "g",
     litre: "l", liter: "l", litres: "l", liters: "l",
+    pouch: "pouch", pauch: "pouch",
+    packet: "packet", pakit: "packet",
     rupaye: "rupees", rupay: "rupees", rupaiye: "rupees", rupaya: "rupees", rupiya: "rupees", rupiye: "rupees",
     rs: "rupees", inr: "rupees",
   };

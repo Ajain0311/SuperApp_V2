@@ -89,8 +89,8 @@ export function HelperVoicePreview({ onApply, offline = false, onManual, catalog
   }
 
   /**
-   * Top-tier noisy-store add: Whisper transcript → local catalogue match.
-   * Returns true when a line was added.
+   * Accuracy-first: auto-add only a unique top-score product with a non-empty name query.
+   * Price-identity alone or same-name ties → pick list (never silent wrong variant).
    */
   function tryAutoAddFromSpeech(raw: string): boolean {
     if (offline || !catalogue || preview) return false;
@@ -101,15 +101,10 @@ export function HelperVoicePreview({ onApply, offline = false, onManual, catalog
     if (previous && previous.key === key && now - previous.at < 1200) return false;
 
     const suggestion = liveCatalogueSuggestions(catalogue, raw);
-    if (!suggestion.query && !suggestion.priceIdentity) return false;
+    if (!suggestion.query) return false;
 
     const best = localBestMatches(catalogue, suggestion.query, suggestion.priceIdentity);
-    if (!best.length) return false;
-    const sameName = best.every(
-      (row) => String(row.name ?? "").trim().toLowerCase() === String(best[0].name ?? "").trim().toLowerCase(),
-    );
-    const canAuto = best.length === 1 || !!suggestion.priceIdentity || sameName;
-    if (!canAuto || !best[0]) return false;
+    if (best.length !== 1) return false;
 
     const product = liveProduct(best[0]);
     const heardQty = suggestion.requestedQuantity
@@ -184,8 +179,9 @@ export function HelperVoicePreview({ onApply, offline = false, onManual, catalog
   async function whisperTranscribe(audio: Blob, signal: AbortSignal): Promise<string | null> {
     const form = new FormData();
     form.set("audio", audio, `order.${audioExtension(audio.type)}`);
-    form.set("language", "auto");
-    // DICTATE_FIELD → STT + Roman normalize only (no LLM extraction) — best for noisy shops.
+    // Udaipur default: Hindi language hint (no UI language picker).
+    form.set("language", "hi");
+    // DICTATE_FIELD → STT + Roman normalize only (no LLM extraction).
     form.set("mode", "DICTATE_FIELD");
     const { response, timeout } = await requestPreview(form, signal);
     if (timeout.aborted) throw new Error("timeout");
@@ -207,7 +203,7 @@ export function HelperVoicePreview({ onApply, offline = false, onManual, catalog
       return;
     }
     setRecognizing(true);
-    setNotice("Cleaning noisy speech…");
+    setNotice("Cleaning Hindi / Hinglish speech…");
     let timeoutAborted = false;
     try {
       const cleaned = await whisperTranscribe(audio, signal);
@@ -216,24 +212,26 @@ export function HelperVoicePreview({ onApply, offline = false, onManual, catalog
 
       setTranscript(cleaned);
       setLiveTranscript(cleaned);
-      setNotice("Matching product…");
 
       if (tryAutoAddFromSpeech(cleaned)) return;
 
-      // Ambiguous / weak match: show local pick list (no slow LLM needed).
+      // Ambiguous: show Heard + proposed list — never silent wrong add.
       if (catalogue) {
         const suggestion = liveCatalogueSuggestions(catalogue, cleaned);
         if (suggestion.matches.length > 0) {
-          setNotice("Pick the right item from the list, then tap Add.");
+          const top = suggestion.matches[0];
+          setNotice(
+            `Heard “${cleaned}”. Proposed: ${productLabel(top)} @ ${formatInr(top.selling_price)} — pick the right item, then Add.`,
+          );
           return;
         }
       }
 
-      // Last resort: full structured extraction for hard multi-item phrases.
-      setNotice("Understanding speech…");
+      // Last resort: structured extraction when local catalogue has no similar hits.
+      setNotice(`Heard “${cleaned}”. Checking with AI…`);
       const form = new FormData();
       form.set("transcript", cleaned);
-      form.set("language", "auto");
+      form.set("language", "hi");
       form.set("mode", "CREATE_ORDER");
       const { response, timeout } = await requestPreview(form, signal);
       timeoutAborted = timeout.aborted;
@@ -301,7 +299,7 @@ export function HelperVoicePreview({ onApply, offline = false, onManual, catalog
       <div className="space-y-1">
         <h2 className="text-lg font-semibold">Speak items</h2>
         <p className="text-sm text-muted-foreground">
-          Noisy shop: tap mic → say one item close to the phone → mic stops → speech cleaned → item adds → Bill.
+          Hindi / Hinglish / Mewari OK. Tap mic → one item → mic stops → we show what we heard. Clear match adds; unclear asks you to pick.
         </p>
       </div>
       {offline && <p className="text-sm text-muted-foreground">Reconnect to use voice billing.</p>}
